@@ -133,6 +133,11 @@ function render(){
   else if(orden==='vence')CL.sort((a,b)=>keyVence(a.c)-keyVence(b.c));
   const fin=CL.filter(x=>x.c.end!=null&&x.c.end<=NOW),vig=CL.filter(x=>!(x.c.end!=null&&x.c.end<=NOW));
   $('#listbar').hidden=C.length<2;
+  // columna izquierda: lista compacta con estado
+  const itemMd=({t,c})=>{const e=estadoCorto(t,c);return `<button type="button" class="mditem${detalleId===t.id?' on':''}" data-act="ver" data-id="${esc(t.id)}"><b>${esc(t.nombre)}</b><span class="mut"><i class="dot ${e.k}"></i>${ars(c.vig.monto)} · ${esc(e.txt)}</span></button>`};
+  $('#mdList').innerHTML=vig.length?vig.map(itemMd).join(''):`<p class="mut sm" style="padding:8px 12px">${q?'Ningún inquilino coincide.':'Sin inquilinos vigentes.'}</p>`;
+  $('#mdFinList').innerHTML=fin.map(itemMd).join('');$('#mdFin').hidden=!fin.length;$('#mdFinCount').textContent=String(fin.length);
+  $('#mdHome').classList.toggle('on',!detalleId);
   $('#finList').innerHTML=fin.map(({t,c})=>card(t,c)).join('');$('#finBox').hidden=!fin.length;$('#finCount').textContent=String(fin.length);
   $('#list').innerHTML=vig.length?vig.map(({t,c})=>card(t,c)).join(''):q?'<p class="mut" style="padding:20px 0">Ningún inquilino coincide con la búsqueda.</p>':C.length?'<p class="mut" style="padding:20px 0">No hay contratos vigentes.</p>':`<div class="empty"><p class="mut">Todavía no cargaste inquilinos.</p><button class="pri" type="button" data-act="add">Agregar el primero</button> <button type="button" data-act="demo">Ver con un ejemplo</button></div>`;
   // aviso de revisión del IPC
@@ -442,6 +447,18 @@ function historialHtml(c){
   const h=c.steps.slice().reverse().map(s=>`<tr><td>${mn(s.desde)}</td><td>${s.r==null?'Inicio':mns(s.a+1)+' – '+mns(s.b)}</td><td class="n">${s.r==null?'':'+'+pc(s.r)+(s.manual?' *':'')}</td><td class="n">${ars(s.monto)}</td></tr>`).join('');
   return `<details class="hist" open><summary>Historial de aumentos (${c.steps.length-1})</summary><table class="stack"><thead><tr><th>Desde</th><th>IPC usado</th><th class="n">Aumento</th><th class="n">Alquiler</th></tr></thead><tbody>${h}</tbody></table></details>`;
 }
+// Estado en pocas palabras para la columna izquierda (lo más urgente primero)
+function estadoCorto(t,c){
+  if(c.end!=null&&c.end<=NOW)return {k:'neu',txt:c.resc!=null?'rescindido':'finalizado'};
+  const d=deuda(t,c);
+  if(d.total>0){const n=d.meses.filter(m=>m!=='resc');return {k:'bad',txt:d.meses.length===1?(n.length?'debe '+MES[n[0]%12].slice(0,3):'debe mes extra'):`debe ${d.meses.length} meses`}}
+  if(c.pend)return {k:'bad',txt:'aumento pendiente'};
+  const ms_=mesesFacturables(c),f=state.facturas[t.id]||{},fal=ms_.filter(m=>!f[ms(m)]).length;
+  if(fal)return {k:'warn',txt:fal===1?'falta 1 factura':`faltan ${fal} facturas`};
+  if(c.next&&c.next.mes-NOW<=1)return {k:'acc',txt:'aumenta '+fechaCorta(c.next.mes)};
+  if(c.futuro)return {k:'neu',txt:'empieza '+mns(c.m0)};
+  return {k:'ok',txt:'al día'};
+}
 // Etiquetas de estado para la fila compacta
 function chipsHtml(t,c){
   const out=[],ch=(k,x)=>`<span class="chip ${k}">${x}</span>`;
@@ -499,10 +516,15 @@ const TABS=['alquileres','resumen','ipc','calculo','ajustes'];
 const hayModal=()=>[...document.querySelectorAll('.modal')].some(m=>!m.hidden);
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){if(hayModal())close();else if(detalleId&&!$('#panel-alquileres').hidden){detalleId=null;render();window.scrollTo(0,0)}return}
+  if((e.key==='ArrowDown'||e.key==='ArrowUp')&&detalleId&&!hayModal()&&!e.target.closest('input,textarea,select')&&!$('#panel-alquileres').hidden){
+    const ids=[...document.querySelectorAll('#mdList .mditem[data-id],#mdFin[open] .mditem[data-id]')].map(b=>b.dataset.id),i=ids.indexOf(detalleId);
+    const j=i<0?0:i+(e.key==='ArrowDown'?1:-1);if(ids.length&&j>=0&&j<ids.length){e.preventDefault();const keep=detTab;abrirDetalle(ids[j]);detTab=keep;render();const b=document.querySelector(`.mditem[data-id="${CSS.escape(ids[j])}"]`);if(b)b.scrollIntoView({block:'nearest'})}
+    return;
+  }
   if(!(e.ctrlKey||e.metaKey)||e.altKey||hayModal())return;
   const k=e.key.toLowerCase();
   if(k==='n'){e.preventDefault();openForm(null)}
-  else if(k==='f'){e.preventDefault();if(detalleId){detalleId=null;render()}showTab('alquileres');const q=$('#q');if(!$('#listbar').hidden){q.focus();q.select()}}
+  else if(k==='f'){e.preventDefault();if(detalleId&&window.innerWidth<=1000){detalleId=null;render()}showTab('alquileres');const q=$('#q');if(!$('#listbar').hidden){q.focus();q.select()}}
   else if(/^[1-5]$/.test(k)){e.preventDefault();const t=TABS[+k-1];if(t==='alquileres'&&detalleId){detalleId=null;render()}showTab(t);window.scrollTo(0,0)}
 });
 // ---- Menú del clic derecho ----
@@ -512,11 +534,11 @@ async function subirFactura(tid,ym){
 }
 document.addEventListener('contextmenu',async e=>{
   if(!window.api||!window.api.menuContextual||e.target.closest('input,textarea,select'))return;
-  const fila=e.target.closest('#list .t,#finList .t'),mes=e.target.closest('#vistaDetalle .mrow');
+  const fila=e.target.closest('#list .t,#finList .t,.mditem[data-id]'),mes=e.target.closest('#vistaDetalle .mrow');
   if(!fila&&!mes)return;
   e.preventDefault();
   let tid,ym;
-  if(fila){tid=fila.querySelector('[data-act=ver]').dataset.id;ym=ms(NOW)}else{tid=detalleId;ym=mes.dataset.ym}
+  if(fila){tid=fila.dataset.id||fila.querySelector('[data-act=ver]').dataset.id;ym=ms(NOW)}else{tid=detalleId;ym=mes.dataset.ym}
   const t=state.inquilinos.find(q=>q.id===tid);if(!t)return;
   const cb=(state.cobros[tid]||{})[ym],fa=(state.facturas[tid]||{})[ym],nm=ym==='resc'?'mes extra':MES[mi(ym)%12];
   const items=[];
