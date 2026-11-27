@@ -1,7 +1,7 @@
 {
   "name": "alquileres-ipc",
   "productName": "Alquileres IPC",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Gestión de alquileres con actualización por IPC (INDEC)",
   "main": "main.js",
   "author": "Mauro Fuentes",
@@ -9,13 +9,60 @@
   "scripts": {
     "start": "electron .",
     "build:vendor": "esbuild vendor-src/mail.js --bundle --platform=node --target=node20 --format=cjs --minify --legal-comments=eof --outfile=vendor/mail.js",
-    "build:win": "electron-packager . \"Alquileres IPC\" --platform=win32 --arch=x64 --out=dist --overwrite --icon=assets/icono.ico --ignore=^/dist --ignore=^/vendor-src --ignore=^/README.md"
+    "build:win": "electron-packager . \"Alquileres IPC\" --platform=win32 --arch=x64 --out=dist --overwrite --icon=assets/icono.ico --ignore=^/dist --ignore=^/vendor-src --ignore=^/README.md",
+    "dist:win": "electron-builder --win --x64 --publish never"
   },
   "devDependencies": {
     "@electron/packager": "20.3.1",
     "electron": "45.3.1",
+    "electron-builder": "26.18.0",
     "esbuild": "0.28.2",
     "fflate": "0.8.2",
     "nodemailer": "10.5.0"
+  },
+  "build": {
+    "appId": "ar.alquileres.ipc",
+    "productName": "Alquileres IPC",
+    "asar": false,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json",
+      "renderer/**",
+      "assets/**",
+      "vendor/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icono.ico",
+      "artifactName": "Alquileres-IPC-portable-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Alquileres IPC",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Alquileres-IPC-instalador-${version}.${ext}"
+    }
   }
 }

@@ -27,6 +27,25 @@ El programa base (`Alquileres IPC.exe` y sus archivos de Electron 45.3.1) va en 
 2. Copiá `main.js`, `preload.js`, `package.json`, `renderer/`, `assets/` y `vendor/` a `resources\app\` (reemplazando lo que haya).
 3. Volvé a abrir `Alquileres IPC.exe`.
 
+## Versiones listas para instalar
+
+Cada vez que se sube una etiqueta de versión (por ejemplo `v1.3.0`), GitHub arma solo el programa para Windows (ver `.github/workflows/armar-windows.yml`) y lo publica en **Releases**:
+
+- `Alquileres-IPC-instalador-X.Y.Z.exe`: instalador normal de Windows, con ícono propio y accesos directos en el Escritorio y el menú Inicio. Se instala para el usuario actual (no pide permisos de administrador).
+- `Alquileres-IPC-portable-X.Y.Z.zip`: la misma app sin instalar, para descomprimir en cualquier carpeta.
+
+El armado también se puede lanzar a mano desde la pestaña **Actions › Armar programa para Windows › Run workflow**; en ese caso los archivos quedan para descargar en la ejecución durante 30 días.
+
+Para publicar una versión nueva: cambiar `version` en `package.json`, hacer commit y subir la etiqueta (`git tag v1.3.1 && git push origin v1.3.1`).
+
+### Pasar de la carpeta del Escritorio al programa instalado
+
+Los datos están en `%APPDATA%\Alquileres IPC` y los usan las dos versiones, así que no se pierde nada:
+
+1. Cerrá la app por completo (clic derecho en el ícono junto al reloj › Salir).
+2. Ejecutá el instalador y abrí la app desde el acceso directo nuevo.
+3. Comprobá que estén tus inquilinos y borrá la carpeta vieja del Escritorio.
+
 ## Armar el programa completo desde cero
 
 Requiere Node.js 20 o superior.
