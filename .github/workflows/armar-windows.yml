@@ -12,6 +12,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: armar-windows-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -51,6 +55,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Si la versión ya existe (creada desde Releases), solo se adjuntan los archivos.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/*.exe dist/*.zip --clobber
+            exit 0
+          fi
           gh release create "$GITHUB_REF_NAME" dist/*.exe dist/*.zip \
             --title "Alquileres IPC $GITHUB_REF_NAME" \
             --notes "Instalador y versión portable para Windows. Los datos (inquilinos, cobros, facturas) no se tocan: quedan en %APPDATA%\\Alquileres IPC."
