@@ -494,7 +494,45 @@ function ask(title,text,btn,fn,no){askNo=no||null;$('#cTitle').textContent=title
 $('#btnAdd').addEventListener('click',()=>openForm(null));
 $('#fCancel').addEventListener('click',close);
 $('#fDoc').addEventListener('input',docCheck);
-document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+// ---- Atajos de teclado ----
+const TABS=['alquileres','resumen','ipc','calculo','ajustes'];
+const hayModal=()=>[...document.querySelectorAll('.modal')].some(m=>!m.hidden);
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){if(hayModal())close();else if(detalleId&&!$('#panel-alquileres').hidden){detalleId=null;render();window.scrollTo(0,0)}return}
+  if(!(e.ctrlKey||e.metaKey)||e.altKey||hayModal())return;
+  const k=e.key.toLowerCase();
+  if(k==='n'){e.preventDefault();openForm(null)}
+  else if(k==='f'){e.preventDefault();if(detalleId){detalleId=null;render()}showTab('alquileres');const q=$('#q');if(!$('#listbar').hidden){q.focus();q.select()}}
+  else if(/^[1-5]$/.test(k)){e.preventDefault();const t=TABS[+k-1];if(t==='alquileres'&&detalleId){detalleId=null;render()}showTab(t);window.scrollTo(0,0)}
+});
+// ---- Menú del clic derecho ----
+async function subirFactura(tid,ym){
+  if(!window.api)return;const t=state.inquilinos.find(q=>q.id===tid),x=(state.facturas[tid]||{})[ym];
+  setFactura(tid,ym,await window.api.elegirFactura(tid,ym,etiquetaFac(t,ym),x?x.archivo:undefined));
+}
+document.addEventListener('contextmenu',async e=>{
+  if(!window.api||!window.api.menuContextual||e.target.closest('input,textarea,select'))return;
+  const fila=e.target.closest('#list .t,#finList .t'),mes=e.target.closest('#vistaDetalle .mrow');
+  if(!fila&&!mes)return;
+  e.preventDefault();
+  let tid,ym;
+  if(fila){tid=fila.querySelector('[data-act=ver]').dataset.id;ym=ms(NOW)}else{tid=detalleId;ym=mes.dataset.ym}
+  const t=state.inquilinos.find(q=>q.id===tid);if(!t)return;
+  const cb=(state.cobros[tid]||{})[ym],fa=(state.facturas[tid]||{})[ym],nm=ym==='resc'?'mes extra':MES[mi(ym)%12];
+  const items=[];
+  if(fila)items.push({id:'ver',label:'Abrir '+t.nombre},{sep:1});
+  items.push({id:'cobro',label:(cb?'Editar cobro de ':'Registrar cobro de ')+nm},{id:'factura',label:(fa?'Reemplazar factura de ':'Subir factura de ')+nm});
+  if(fa)items.push({id:'abrirfac',label:'Abrir factura de '+nm});
+  if(ym!=='resc')items.push({id:'texto',label:'Copiar texto de factura de '+nm});
+  if(fila)items.push({sep:1},{id:'editar',label:'Editar inquilino'});
+  let r;try{r=await window.api.menuContextual(items)}catch(err){return toast(MSG_REINICIO)}
+  if(r==='ver')abrirDetalle(tid);
+  else if(r==='cobro')abrirCobro(tid,ym);
+  else if(r==='factura')subirFactura(tid,ym);
+  else if(r==='abrirfac'){const x=await window.api.abrirFactura(fa.archivo);if(!x.ok)toast('No se pudo abrir: '+x.error)}
+  else if(r==='texto')copiarTextoFactura(t,mi(ym));
+  else if(r==='editar')openForm(t);
+});
 $('#form').addEventListener('submit',e=>{
   e.preventDefault();
   const nombre=$('#fNombre').value.trim(),monto=Number($('#fMonto').value.replace(/[^\d,]/g,'').replace(',','.')),raw=$('#fInicio').value.trim();

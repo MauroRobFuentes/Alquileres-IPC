@@ -1,6 +1,6 @@
 // Alquileres IPC — proceso principal (Electron)
 // Guarda los datos en un archivo JSON local y busca el IPC del INDEC en la API oficial de series de tiempo.
-const { app, BrowserWindow, ipcMain, dialog, net, shell, Menu, nativeTheme, Tray, Notification, nativeImage, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, net, shell, Menu, nativeTheme, Tray, Notification, nativeImage, safeStorage, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -454,15 +454,35 @@ ipcMain.handle('mail:probar', async () => {
   catch (e) { return { ok: false, error: String(e && e.message || e) }; }
 });
 
+// Tamaño y posición de la ventana: se recuerdan entre sesiones (solo si siguen dentro de una pantalla conectada).
+function ventanaGuardada() {
+  const v = config.ventana; if (!v || !(v.width > 400 && v.height > 300)) return {};
+  try { const a = screen.getDisplayMatching(v).workArea; if (v.x + 80 > a.x + a.width || v.y + 40 > a.y + a.height || v.x + v.width < a.x + 80 || v.y < a.y - 20) return { width: v.width, height: v.height }; } catch { return {}; }
+  return { x: v.x, y: v.y, width: v.width, height: v.height };
+}
+let tGuardarVentana = 0;
+function guardarVentana() {
+  clearTimeout(tGuardarVentana);
+  tGuardarVentana = setTimeout(() => { if (!win || win.isDestroyed() || win.isMinimized()) return; config = { ...config, ventana: { ...win.getNormalBounds(), maximizada: win.isMaximized() } }; writeJSONAtomic(CONFIG(), config); }, 600);
+}
+// Menú del clic derecho: la interfaz manda las opciones y recibe la elegida.
+ipcMain.handle('menu:contextual', (e, items) => new Promise((resolve) => {
+  let listo = false; const fin = (v) => { if (!listo) { listo = true; resolve(v); } };
+  const tpl = (Array.isArray(items) ? items : []).slice(0, 20).map(it => it && it.sep ? { type: 'separator' } : { label: String(it.label || '').slice(0, 80), enabled: it.enabled !== false, click: () => fin(String(it.id)) });
+  Menu.buildFromTemplate(tpl).popup({ window: BrowserWindow.fromWebContents(e.sender), callback: () => setTimeout(() => fin(null), 100) });
+}));
+
 function createWindow(visible) {
   win = new BrowserWindow({
-    width: 1200, height: 860, minWidth: 380, minHeight: 500,
+    width: 1200, height: 860, minWidth: 720, minHeight: 500, ...ventanaGuardada(),
     title: 'Alquileres IPC', icon: ICON, show: false,
     backgroundColor: '#16191e',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  if (config.ventana && config.ventana.maximizada) win.maximize();
   if (visible) win.once('ready-to-show', () => win.show());
+  for (const ev of ['resize', 'move', 'maximize', 'unmaximize']) win.on(ev, guardarVentana);
   // Al cerrar, si está activado el segundo plano, se oculta en vez de salir (los avisos siguen funcionando).
   win.on('close', (ev) => {
     if (saliendo || !config.segundoPlano) return;

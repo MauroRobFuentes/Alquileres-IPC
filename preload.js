@@ -36,5 +36,6 @@ contextBridge.exposeInMainWorld('api', {
   listarCopias: () => ipcRenderer.invoke('copias:listar'),
   leerCopia: (n) => ipcRenderer.invoke('copias:leer', n),
   abrirCopias: () => ipcRenderer.invoke('copias:abrir'),
+  menuContextual: (items) => ipcRenderer.invoke('menu:contextual', items),
   abrirLink: (url) => ipcRenderer.invoke('link:abrir', url),
 });

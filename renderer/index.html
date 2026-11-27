@@ -94,6 +94,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .fig1 b small{font-size:14px;font-weight:400;color:var(--mut)}
 .bar{height:6px;border-radius:3px;background:var(--rule);overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--ok)}
 .aum{max-width:720px}
+kbd{font:inherit;font-size:13px;padding:1px 6px;border:1px solid var(--rule);border-bottom-width:2px;border-radius:5px;background:var(--panel)}.atajos dt{white-space:nowrap}
 .revbox{margin-bottom:18px}.revbox ul{margin:6px 0;padding-left:20px}.revbox button{margin-top:4px}
 .mailf{max-width:720px;margin-top:8px}.ayuda{margin-top:8px}.ayuda ol{margin:6px 0 0;padding-left:20px}.ayuda li{margin:3px 0}
 .listhead{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin-bottom:14px}
@@ -203,7 +204,7 @@ pre,.scroll{overflow-x:auto}
 <header class="band top"><div class="wrap">
   <div class="tophead">
     <div><h1>Alquileres e IPC</h1><p id="ipcLine" class="mut">Cargando IPC…</p><p id="ipcStatus" class="sm" style="color:var(--amb)" hidden></p></div>
-    <div class="hbtns"><button id="btnIpc" type="button">Buscar IPC</button><button class="pri" id="btnAdd" type="button">Agregar inquilino</button></div>
+    <div class="hbtns"><button id="btnIpc" type="button">Buscar IPC</button><button class="pri" id="btnAdd" type="button" title="Agregar inquilino (Ctrl+N)">Agregar inquilino</button></div>
   </div>
 </div></header>
 
@@ -228,7 +229,7 @@ pre,.scroll{overflow-x:auto}
     <p style="margin-top:6px"><button type="button" class="link" id="btnProx" style="margin-inline-start:-6px" hidden></button></p>
   </div></div>
   <div class="band" style="padding-top:0"><div class="wrap">
-    <div class="listhead"><h2 style="margin:0">Inquilinos</h2><div class="listbar" id="listbar"><input id="q" type="search" placeholder="Buscar por nombre o local" aria-label="Buscar inquilino"><select id="orden" aria-label="Ordenar"><option value="nombre">Ordenar por nombre</option><option value="deuda">Mayor deuda primero</option><option value="aumento">Próximo aumento</option><option value="vence">Vencimiento</option></select></div></div>
+    <div class="listhead"><h2 style="margin:0">Inquilinos</h2><div class="listbar" id="listbar"><input id="q" type="search" placeholder="Buscar por nombre o local (Ctrl+F)" aria-label="Buscar inquilino"><select id="orden" aria-label="Ordenar"><option value="nombre">Ordenar por nombre</option><option value="deuda">Mayor deuda primero</option><option value="aumento">Próximo aumento</option><option value="vence">Vencimiento</option></select></div></div>
     <div class="list" id="list"></div>
     <details class="finbox" id="finBox" hidden><summary>Contratos finalizados (<span id="finCount">0</span>)</summary><div class="list" id="finList"></div></details>
   </div></div>
@@ -306,6 +307,8 @@ pre,.scroll{overflow-x:auto}
       <label class="chk"><input type="checkbox" id="cfgIni"> Abrir al iniciar Windows (en segundo plano)</label>
     </div>
     <div class="tools"><button type="button" id="btnEscritorio">Crear acceso directo en el Escritorio</button></div>
+    <h2 style="margin-top:32px">Atajos de teclado</h2>
+    <dl class="ficha atajos"><dt><kbd>Ctrl</kbd> + <kbd>N</kbd></dt><dd>Agregar inquilino</dd><dt><kbd>Ctrl</kbd> + <kbd>F</kbd></dt><dd>Buscar inquilino</dd><dt><kbd>Ctrl</kbd> + <kbd>1</kbd> a <kbd>5</kbd></dt><dd>Ir a Alquileres, Resumen, IPC, Cómo se calcula o Ajustes</dd><dt><kbd>Esc</kbd></dt><dd>Cerrar una ventana o volver a la lista de inquilinos</dd><dt>Clic derecho</dt><dd>Sobre un inquilino o un mes: registrar cobro, subir factura o copiar el texto de la factura</dd></dl>
     </div>
     <div class="subp" data-subp="avisos" hidden>
     <h2>Avisos</h2>
