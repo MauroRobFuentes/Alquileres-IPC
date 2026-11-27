@@ -1,0 +1,21 @@
+{
+  "name": "alquileres-ipc",
+  "productName": "Alquileres IPC",
+  "version": "1.2.0",
+  "description": "Gestión de alquileres con actualización por IPC (INDEC)",
+  "main": "main.js",
+  "author": "Mauro Fuentes",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "build:vendor": "esbuild vendor-src/mail.js --bundle --platform=node --target=node20 --format=cjs --minify --legal-comments=eof --outfile=vendor/mail.js",
+    "build:win": "electron-packager . \"Alquileres IPC\" --platform=win32 --arch=x64 --out=dist --overwrite --icon=assets/icono.ico --ignore=^/dist --ignore=^/vendor-src --ignore=^/README.md"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.3.1",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.2",
+    "nodemailer": "10.5.0"
+  }
+}

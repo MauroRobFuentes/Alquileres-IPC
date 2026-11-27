@@ -1,0 +1,40 @@
+# Alquileres IPC
+
+App de escritorio para Windows para gestionar alquileres de locales comerciales con aumentos por IPC (INDEC).
+
+- Aumentos calculados con los índices oficiales del IPC Nivel General Nacional (serie `148.3_INIVELNAL_DICI_M_26` de datos.gob.ar, con respaldo en la serie publicada por el INDEC).
+- Inquilinos, cobros por mes, facturas, contratos adjuntos, renovaciones y rescisiones.
+- Avisos de Windows, resumen de ingresos, copia mensual por Gmail y copias diarias locales.
+
+## Qué hay en este repositorio
+
+Solo el código del programa. **No contiene datos**: los inquilinos, cobros, facturas, contratos y la configuración de cada computadora se guardan en `%APPDATA%\Alquileres IPC\` y nunca se suben acá.
+
+| Ruta | Contenido |
+|---|---|
+| `main.js` | Proceso principal: archivos, IPC, avisos, segundo plano, copias y mail |
+| `preload.js` | Puente seguro entre la interfaz y el proceso principal (`window.api`) |
+| `renderer/` | Interfaz: `index.html` (estructura y estilos), `app.js` (lógica), `ipc-base.js` (serie IPC incluida) y fuentes |
+| `assets/` | Íconos |
+| `vendor/mail.js` | nodemailer + fflate empaquetados (se regenera con `npm run build:vendor`) |
+| `vendor-src/` | Origen de `vendor/mail.js` |
+
+## Instalar o actualizar en la computadora
+
+El programa base (`Alquileres IPC.exe` y sus archivos de Electron 45.3.1) va en una carpeta, por ejemplo `Escritorio\Alquileres`. El código de este repositorio va en `Escritorio\Alquileres\resources\app\`:
+
+1. Cerrá la app por completo: clic derecho en el ícono junto al reloj › Salir.
+2. Copiá `main.js`, `preload.js`, `package.json`, `renderer/`, `assets/` y `vendor/` a `resources\app\` (reemplazando lo que haya).
+3. Volvé a abrir `Alquileres IPC.exe`.
+
+## Armar el programa completo desde cero
+
+Requiere Node.js 20 o superior.
+
+```bash
+npm install
+npm run build:vendor   # solo si cambian nodemailer o fflate
+npm run build:win      # genera dist/Alquileres IPC-win32-x64
+```
+
+Para probarlo en modo desarrollo: `npm start`.

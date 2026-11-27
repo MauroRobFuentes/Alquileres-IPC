@@ -1,0 +1,501 @@
+// Alquileres IPC — proceso principal (Electron)
+// Guarda los datos en un archivo JSON local y busca el IPC del INDEC en la API oficial de series de tiempo.
+const { app, BrowserWindow, ipcMain, dialog, net, shell, Menu, nativeTheme, Tray, Notification, nativeImage, safeStorage } = require('electron');
+const path = require('path');
+const fs = require('fs');
+
+app.commandLine.appendSwitch('lang', 'es-AR');
+
+const IPC_URL = 'https://apis.datos.gob.ar/series/api/series/?ids=148.3_INIVELNAL_DICI_M_26&limit=1000&format=csv';
+// Respaldo: serie publicada directamente por el INDEC (si la API de datos.gob.ar no responde).
+const INDEC_CSV_URL = 'https://www.indec.gob.ar/ftp/cuadros/economia/serie_ipc_divisiones.csv';
+// Listado oficial de informes técnicos del IPC: de acá salen los enlaces al PDF de cada mes.
+const INFORMES_URL = 'https://www.indec.gob.ar/Institucional/Indec/InformesTecnicos/31';
+
+// Modo portable: si existe un archivo "portable.txt" junto al .exe, los datos se guardan en la carpeta "datos" de al lado
+// (útil para llevar la app en un pendrive). Si no, se guardan en %APPDATA%\Alquileres IPC.
+function dataDir() {
+  const exeDir = path.dirname(app.getPath('exe'));
+  if (fs.existsSync(path.join(exeDir, 'portable.txt'))) return path.join(exeDir, 'datos');
+  return app.getPath('userData');
+}
+const DIR = () => { const d = dataDir(); fs.mkdirSync(d, { recursive: true }); return d; };
+const FILE = () => path.join(DIR(), 'datos.json');
+const IPC_FILE = () => path.join(DIR(), 'ipc.json');
+
+function readJSON(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
+}
+function writeJSONAtomic(file, obj) {
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2), 'utf8');
+  if (fs.existsSync(file)) fs.copyFileSync(file, file.replace(/\.json$/, '.anterior.json'));
+  fs.renameSync(tmp, file);
+}
+
+// Parsea el CSV de la API: "indice_tiempo,ipc_nivel_general_nacional\n2016-12-01,100.0\n..."
+function parseIpcCsv(text) {
+  const rows = String(text).trim().split(/\r?\n/).slice(1)
+    .map(l => l.split(','))
+    .filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r[0]) && isFinite(parseFloat(r[1])))
+    .map(r => [r[0].slice(0, 7), parseFloat(r[1])]);
+  return validarSerie(rows);
+}
+
+function validarSerie(rows) {
+  if (rows.length < 12 || rows[0][0] !== '2016-12' || Math.abs(rows[0][1] - 100) > 0.5) throw new Error('Formato inesperado de la serie');
+  const mi = s => (+s.slice(0, 4)) * 12 + (+s.slice(5, 7) - 1);
+  for (let i = 1; i < rows.length; i++) if (mi(rows[i][0]) !== mi(rows[i - 1][0]) + 1) throw new Error('Serie con meses faltantes');
+  return { start: rows[0][0], v: rows.map(r => r[1]) };
+}
+
+// CSV del INDEC: separado por ";", decimales con coma, columnas Codigo;Descripcion;...;Periodo;Indice_IPC;...;Region
+function parseIndecCsv(buf) {
+  const text = new TextDecoder('latin1').decode(buf);
+  const lines = text.split(/\r?\n/).filter(Boolean);
+  const head = lines[0].split(';').map(h => h.replace(/"/g, '').trim().toLowerCase());
+  const ix = n => head.indexOf(n);
+  const iC = ix('codigo'), iR = ix('region'), iP = ix('periodo'), iV = ix('indice_ipc');
+  if ([iC, iR, iP, iV].some(i => i < 0)) throw new Error('Columnas inesperadas en el CSV del INDEC');
+  const rows = [];
+  for (const l of lines.slice(1)) {
+    const c = l.split(';').map(x => x.replace(/"/g, '').trim());
+    if (c[iC] !== '0' || c[iR].toLowerCase() !== 'nacional') continue;
+    const per = c[iP], raw = String(c[iV]), v = parseFloat(raw.includes(',') ? raw.replace(/\./g, '').replace(',', '.') : raw);
+    if (/^\d{6}$/.test(per) && isFinite(v)) rows.push([per.slice(0, 4) + '-' + per.slice(4, 6), v]);
+  }
+  rows.sort((a, b) => a[0] < b[0] ? -1 : 1);
+  return validarSerie(rows);
+}
+
+// Busca en el listado de informes los PDF "ipc_MM_AA....pdf". El informe publicado en el mes MM trae el IPC del mes anterior.
+function parseInformes(html) {
+  const out = {};
+  const re = /uploads\/informesdeprensa\/(ipc_(\d{2})_(\d{2})[0-9A-Fa-f]*\.pdf)/g;
+  let m;
+  while ((m = re.exec(html))) {
+    const mm = +m[2], yy = 2000 + +m[3];
+    if (mm < 1 || mm > 12) continue;
+    const dato = yy * 12 + (mm - 1) - 1;
+    const key = `${Math.floor(dato / 12)}-${String(dato % 12 + 1).padStart(2, '0')}`;
+    if (!out[key]) out[key] = 'https://www.indec.gob.ar/uploads/informesdeprensa/' + m[1];
+  }
+  return out;
+}
+
+// Serie incluida con la app (renderer/ipc-base.js), usada como referencia la primera vez.
+function serieIncluida() {
+  try { const t = fs.readFileSync(path.join(__dirname, 'renderer', 'ipc-base.js'), 'utf8'); const m = /window\.IPC_BASE=(\{.*?\});/s.exec(t); const j = m && JSON.parse(m[1]); return j && j.start === '2016-12' && Array.isArray(j.v) ? j.v : null; } catch { return null; }
+}
+async function fetchIpc() {
+  const prev = readJSON(IPC_FILE()) || {};
+  let serie = null, fuente = '', errores = [];
+  try {
+    const res = await net.fetch(IPC_URL, { headers: { 'Accept': 'text/csv' } });
+    if (!res.ok) throw new Error('datos.gob.ar respondió ' + res.status);
+    serie = parseIpcCsv(await res.text()); fuente = 'INDEC vía apis.datos.gob.ar';
+  } catch (e) { errores.push(String(e.message || e)); }
+  if (!serie) {
+    try {
+      const res = await net.fetch(INDEC_CSV_URL);
+      if (!res.ok) throw new Error('indec.gob.ar respondió ' + res.status);
+      serie = parseIndecCsv(Buffer.from(await res.arrayBuffer())); fuente = 'INDEC (serie_ipc_divisiones.csv)';
+    } catch (e) { errores.push(String(e.message || e)); }
+  }
+  let informes = prev.informes || {};
+  try {
+    const res = await net.fetch(INFORMES_URL);
+    if (res.ok) informes = { ...informes, ...parseInformes(await res.text()) };
+  } catch { /* sin listado: se usan los enlaces ya guardados */ }
+  if (!serie) {
+    if (Object.keys(informes).length) writeJSONAtomic(IPC_FILE(), { ...prev, informes });
+    throw new Error(errores.join(' · '));
+  }
+  if (Array.isArray(prev.v) && serie.v.length < prev.v.length) throw new Error('La serie recibida es más corta que la guardada');
+  // Protección del historial: si la fuente cambia meses ya guardados, se conservan los valores anteriores
+  // y el cambio queda pendiente hasta que el usuario lo confirme.
+  const ref = Array.isArray(prev.v) && prev.start === serie.start ? prev.v : serieIncluida();
+  const cambios = [];
+  if (ref) for (let i = 0; i < Math.min(ref.length, serie.v.length); i++) {
+    if (Math.abs(serie.v[i] - ref[i]) / ref[i] > 0.0005) { const [y, m] = serie.start.split('-').map(Number), d0 = new Date(y, m - 1 + i, 1); cambios.push([`${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, '0')}`, ref[i], serie.v[i]]); }
+  }
+  let v = serie.v, revPendiente = prev.revPendiente || null;
+  if (cambios.length) {
+    v = [...ref.slice(0, Math.min(ref.length, serie.v.length)), ...serie.v.slice(ref.length)];
+    const nueva = !revPendiente || JSON.stringify(revPendiente.cambios) !== JSON.stringify(cambios);
+    revPendiente = { cambios, v: serie.v, fecha: new Date().toISOString() };
+    if (nueva && Notification.isSupported()) new Notification({ title: 'La fuente oficial cambió valores del IPC', body: `Cambiaron ${cambios.length} ${cambios.length === 1 ? 'mes ya publicado' : 'meses ya publicados'}. La app sigue usando los valores anteriores hasta que lo revises en la pestaña IPC.`, icon: ICON }).show();
+  } else revPendiente = null;
+  const d = new Date();
+  const out = { start: serie.start, v, informes, revPendiente, actualizado: `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`, fuente };
+  writeJSONAtomic(IPC_FILE(), out);
+  return out;
+}
+
+// ---- Facturas: se copian a <carpeta de datos>\facturas\<inquilino>\ ----
+const FACT_DIR = () => { const d = path.join(DIR(), 'facturas'); fs.mkdirSync(d, { recursive: true }); return d; };
+const limpiarNombre = s => String(s).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 100) || 'factura';
+function absFactura(rel) {
+  const base = FACT_DIR(), abs = path.resolve(base, String(rel || ''));
+  if (!abs.startsWith(base + path.sep)) throw new Error('Ruta de factura inválida');
+  return abs;
+}
+// Nombre del archivo: "AAAA-MM - <nombre del inquilino>.ext". Al reemplazar, la anterior pasa a _quitadas.
+function guardarFactura(tid, ym, src, etiqueta, reemplaza) {
+  if (!/^[\w-]{1,64}$/.test(String(tid)) || !/^(\d{4}-\d{2}|resc)$/.test(String(ym))) throw new Error('Datos inválidos');
+  const st = fs.statSync(src);
+  if (!st.isFile()) throw new Error('No es un archivo');
+  if (st.size > 50 * 1024 * 1024) throw new Error('El archivo supera los 50 MB');
+  const dir = path.join(FACT_DIR(), tid); fs.mkdirSync(dir, { recursive: true });
+  const nombre = path.basename(src), ext = path.extname(nombre).toLowerCase().slice(0, 10);
+  const baseName = ym === 'resc' ? limpiarNombre(etiqueta || 'mes extra rescision') : `${ym} - ${limpiarNombre(etiqueta || path.basename(nombre, path.extname(nombre)))}`;
+  // Primero se copia a un temporal; recién si la copia salió bien se aparta la anterior.
+  const tmp = path.join(dir, `.subiendo-${Date.now()}${ext}`);
+  fs.copyFileSync(src, tmp);
+  try { if (reemplaza) apartarFactura(reemplaza); } catch { /* si no se puede apartar, se conserva igual */ }
+  let dest = path.join(dir, baseName + ext), n = 2;
+  while (fs.existsSync(dest)) dest = path.join(dir, `${baseName} (${n++})${ext}`);
+  fs.renameSync(tmp, dest);
+  const d = new Date();
+  return { archivo: path.relative(FACT_DIR(), dest).split(path.sep).join('/'), nombre, bytes: st.size,
+    subido: `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}` };
+}
+// Al quitar o reemplazar una factura, el archivo no se borra: se mueve a facturas\_quitadas.
+function apartarFactura(rel) {
+  const abs = absFactura(rel);
+  if (!fs.existsSync(abs)) return;
+  const dir = path.join(FACT_DIR(), '_quitadas'); fs.mkdirSync(dir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  fs.renameSync(abs, path.join(dir, `${stamp} ${path.basename(abs)}`));
+}
+const res = fn => { try { return { ok: true, ...fn() }; } catch (e) { return { ok: false, error: String(e && e.message || e) }; } };
+ipcMain.handle('factura:elegir', async (e, { tid, ym, etiqueta, reemplaza }) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const r = await dialog.showOpenDialog(win, { title: 'Elegir la factura de ' + ym, properties: ['openFile'],
+    filters: [{ name: 'Facturas (PDF, imágenes)', extensions: ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'heic', 'xml'] }, { name: 'Todos los archivos', extensions: ['*'] }] });
+  if (r.canceled || !r.filePaths[0]) return { ok: false, cancelado: true };
+  return res(() => ({ factura: guardarFactura(tid, ym, r.filePaths[0], etiqueta, reemplaza) }));
+});
+ipcMain.handle('factura:importar', (_e, { tid, ym, src, etiqueta, reemplaza }) => res(() => ({ factura: guardarFactura(tid, ym, src, etiqueta, reemplaza) })));
+ipcMain.handle('factura:abrir', async (_e, rel) => { try { const abs = absFactura(rel); if (!fs.existsSync(abs)) return { ok: false, error: 'No se encuentra el archivo' }; const err = await shell.openPath(abs); return err ? { ok: false, error: err } : { ok: true }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });
+ipcMain.handle('factura:mostrar', (_e, rel) => res(() => { shell.showItemInFolder(absFactura(rel)); return {}; }));
+ipcMain.handle('factura:quitar', (_e, rel) => res(() => { apartarFactura(rel); return {}; }));
+// ---- Documentos del contrato: <carpeta de datos>\contratos\<inquilino>\ ----
+const CONT_DIR = () => { const d = path.join(DIR(), 'contratos'); fs.mkdirSync(d, { recursive: true }); return d; };
+function absDoc(rel) {
+  const base = CONT_DIR(), abs = path.resolve(base, String(rel || ''));
+  if (!abs.startsWith(base + path.sep)) throw new Error('Ruta de documento inválida');
+  return abs;
+}
+function guardarDoc(tid, inicio, src, etiqueta) {
+  if (!/^[\w-]{1,64}$/.test(String(tid)) || !/^\d{4}-\d{2}$/.test(String(inicio))) throw new Error('Datos inválidos');
+  const st = fs.statSync(src);
+  if (!st.isFile()) throw new Error('No es un archivo');
+  if (st.size > 100 * 1024 * 1024) throw new Error('El archivo supera los 100 MB');
+  const dir = path.join(CONT_DIR(), tid); fs.mkdirSync(dir, { recursive: true });
+  const nombre = path.basename(src), ext = path.extname(nombre).toLowerCase().slice(0, 10);
+  const baseName = `${inicio} - ${limpiarNombre(etiqueta || 'Contrato')} - ${limpiarNombre(path.basename(nombre, path.extname(nombre)))}`.slice(0, 150);
+  let dest = path.join(dir, baseName + ext), n = 2;
+  while (fs.existsSync(dest)) dest = path.join(dir, `${baseName} (${n++})${ext}`);
+  fs.copyFileSync(src, dest);
+  const d = new Date();
+  return { archivo: path.relative(CONT_DIR(), dest).split(path.sep).join('/'), nombre, bytes: st.size,
+    subido: `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}` };
+}
+ipcMain.handle('doc:elegir', async (e, { tid, inicio, etiqueta }) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const r = await dialog.showOpenDialog(win, { title: 'Adjuntar documentos del contrato', properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'Documentos (PDF, imágenes, Word)', extensions: ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'heic', 'doc', 'docx'] }, { name: 'Todos los archivos', extensions: ['*'] }] });
+  if (r.canceled || !r.filePaths.length) return { ok: false, cancelado: true };
+  return res(() => ({ docs: r.filePaths.slice(0, 20).map(f => guardarDoc(tid, inicio, f, etiqueta)) }));
+});
+ipcMain.handle('doc:importar', (_e, { tid, inicio, src, etiqueta }) => res(() => ({ docs: [guardarDoc(tid, inicio, src, etiqueta)] })));
+ipcMain.handle('doc:abrir', async (_e, rel) => { try { const abs = absDoc(rel); if (!fs.existsSync(abs)) return { ok: false, error: 'No se encuentra el archivo' }; const err = await shell.openPath(abs); return err ? { ok: false, error: err } : { ok: true }; } catch (e) { return { ok: false, error: String(e.message || e) }; } });
+ipcMain.handle('doc:mostrar', (_e, rel) => res(() => { shell.showItemInFolder(absDoc(rel)); return {}; }));
+ipcMain.handle('doc:quitar', (_e, rel) => res(() => {
+  const abs = absDoc(rel); if (!fs.existsSync(abs)) return {};
+  const dir = path.join(CONT_DIR(), '_quitados'); fs.mkdirSync(dir, { recursive: true });
+  fs.renameSync(abs, path.join(dir, `${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)} ${path.basename(abs)}`)); return {};
+}));
+ipcMain.handle('factura:existe', (_e, rels) => { const out = {}; for (const r of Array.isArray(rels) ? rels : []) { try { out[r] = fs.existsSync(absFactura(r)); } catch { out[r] = false; } } return out; });
+
+ipcMain.handle('datos:leer', () => readJSON(FILE()));
+// ---- Copias diarias: <carpeta de datos>\copias\datos-AAAA-MM-DD.json, se conservan las últimas 30 ----
+const COPIAS_DIR = () => { const d = path.join(DIR(), 'copias'); fs.mkdirSync(d, { recursive: true }); return d; };
+const RE_COPIA = /^datos-\d{4}-\d{2}-\d{2}\.json$/;
+function copiaDiaria() {
+  try {
+    if (!fs.existsSync(FILE())) return;
+    const d = new Date(), n = `datos-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
+    const dest = path.join(COPIAS_DIR(), n);
+    if (!fs.existsSync(dest)) fs.copyFileSync(FILE(), dest);
+    const l = fs.readdirSync(COPIAS_DIR()).filter(f => RE_COPIA.test(f)).sort();
+    for (const f of l.slice(0, -30)) fs.unlinkSync(path.join(COPIAS_DIR(), f));
+  } catch { /* una copia fallida no debe impedir guardar */ }
+}
+ipcMain.handle('copias:listar', () => {
+  try { return fs.readdirSync(COPIAS_DIR()).filter(f => RE_COPIA.test(f)).sort().reverse().map(f => { const j = readJSON(path.join(COPIAS_DIR(), f)) || {}; return { nombre: f, fecha: f.slice(6, 16), inquilinos: Array.isArray(j.inquilinos) ? j.inquilinos.length : 0 }; }); } catch { return []; }
+});
+ipcMain.handle('copias:leer', (_e, nombre) => RE_COPIA.test(String(nombre)) ? readJSON(path.join(COPIAS_DIR(), String(nombre))) : null);
+ipcMain.handle('copias:abrir', () => shell.openPath(COPIAS_DIR()));
+ipcMain.handle('datos:guardar', (_e, obj) => { copiaDiaria(); writeJSONAtomic(FILE(), obj); return true; });
+ipcMain.handle('ipc:leer', () => readJSON(IPC_FILE()));
+ipcMain.handle('ipc:aceptarRevision', () => {
+  const p = readJSON(IPC_FILE()); if (!p || !p.revPendiente) return { ok: false };
+  const out = { ...p, v: p.revPendiente.v, revPendiente: null, revAceptada: { fecha: new Date().toISOString(), cambios: p.revPendiente.cambios } };
+  writeJSONAtomic(IPC_FILE(), out); return { ok: true, serie: out };
+});
+ipcMain.handle('ipc:actualizar', async () => {
+  try { return { ok: true, serie: await fetchIpc() }; }
+  catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+});
+ipcMain.handle('archivo:exportar', async (e, { nombre, contenido, filtro }) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const r = await dialog.showSaveDialog(win, { defaultPath: path.join(app.getPath('documents'), nombre), filters: [filtro] });
+  if (r.canceled || !r.filePath) return null;
+  fs.writeFileSync(r.filePath, contenido, 'utf8');
+  return r.filePath;
+});
+ipcMain.handle('archivo:importar', async (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Copia de seguridad', extensions: ['json'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  return readJSON(r.filePaths[0]);
+});
+ipcMain.handle('tema:set', (_e, t) => { nativeTheme.themeSource = t === 'claro' ? 'light' : t === 'sistema' ? 'system' : 'dark'; });
+ipcMain.handle('carpeta:abrir', () => shell.openPath(DIR()));
+ipcMain.handle('link:abrir', (_e, url) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
+
+// ---- Ventana, segundo plano, avisos ----
+const APP_ID = 'ar.alquileres.ipc';
+const ICON = path.join(__dirname, 'assets', 'icono-256.png');
+const CONFIG = () => path.join(DIR(), 'config.json');
+let config = { segundoPlano: true, inicioWindows: true, ...(readJSON(CONFIG()) || {}) };
+let win = null, tray = null, saliendo = false, avisoSegundoPlano = false;
+const ocultaAlIniciar = process.argv.includes('--oculta');
+
+function aplicarInicioWindows() {
+  if (process.platform !== 'win32') return;
+  try { app.setLoginItemSettings({ openAtLogin: !!config.inicioWindows, path: process.execPath, args: ['--oculta'] }); } catch { /* sin permisos: se ignora */ }
+}
+function mostrar() {
+  if (!win) return createWindow(true);
+  if (win.isMinimized()) win.restore();
+  win.show(); win.focus();
+}
+function crearTray() {
+  if (tray || !config.segundoPlano) return;
+  tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
+  tray.setToolTip('Alquileres IPC');
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Abrir Alquileres IPC', click: mostrar },
+    { label: 'Buscar IPC nuevo', click: () => { if (win) win.webContents.send('buscar-ipc'); } },
+    { type: 'separator' },
+    { label: 'Salir', click: () => { saliendo = true; app.quit(); } },
+  ]));
+  tray.on('click', mostrar);
+}
+function quitarTray() { if (tray) { tray.destroy(); tray = null; } }
+// En Windows, las notificaciones necesitan un acceso directo en el menú Inicio con el mismo AppUserModelId.
+function accesoMenuInicio() {
+  if (process.platform !== 'win32') return;
+  try {
+    const lnk = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Alquileres IPC.lnk');
+    shell.writeShortcutLink(lnk, fs.existsSync(lnk) ? 'update' : 'create', { target: process.execPath, appUserModelId: APP_ID, icon: process.execPath, iconIndex: 0, description: 'Alquileres e IPC' });
+  } catch { /* si no se puede, las notificaciones pueden no mostrarse */ }
+}
+ipcMain.handle('config:get', () => config);
+ipcMain.handle('config:set', (_e, c) => {
+  config = { ...config, segundoPlano: !!(c && c.segundoPlano), inicioWindows: !!(c && c.inicioWindows) };
+  writeJSONAtomic(CONFIG(), config);
+  aplicarInicioWindows();
+  if (config.segundoPlano) crearTray(); else quitarTray();
+  return config;
+});
+ipcMain.handle('aviso:mostrar', (_e, { titulo, cuerpo, tid }) => {
+  if (!Notification.isSupported()) return false;
+  const n = new Notification({ title: String(titulo || 'Alquileres IPC').slice(0, 120), body: String(cuerpo || '').slice(0, 400), icon: ICON });
+  n.on('click', () => { mostrar(); if (tid && win) win.webContents.send('abrir-inquilino', String(tid)); });
+  n.show();
+  return true;
+});
+ipcMain.handle('acceso:escritorio', () => {
+  if (process.platform !== 'win32') return { ok: false, error: 'Solo en Windows' };
+  try {
+    const lnk = path.join(app.getPath('desktop'), 'Alquileres IPC.lnk');
+    const ok = shell.writeShortcutLink(lnk, fs.existsSync(lnk) ? 'replace' : 'create', { target: process.execPath, appUserModelId: APP_ID, icon: process.execPath, iconIndex: 0, description: 'Alquileres e IPC' });
+    return { ok };
+  } catch (e) { return { ok: false, error: String(e.message || e) }; }
+});
+
+// ---- Copia mensual por mail (Gmail) ----
+// La contraseña de aplicación se guarda cifrada con Windows (safeStorage) y nunca vuelve a la interfaz.
+const MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const ymDe = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+const nombreMes = ym => `${MESES[+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}`;
+const mailCfg = () => ({ habilitado: false, usuario: '', para: '', clave: '', ultimoEnviado: '', ultimoResultado: '', ...(config.mail || {}) });
+function guardarMail(m) { config = { ...config, mail: m }; writeJSONAtomic(CONFIG(), config); }
+function estadoMail() { const m = mailCfg(); return { habilitado: !!m.habilitado, usuario: m.usuario, para: m.para, tieneClave: !!m.clave, ultimoEnviado: m.ultimoEnviado, ultimoResultado: m.ultimoResultado, cifrado: safeStorage.isEncryptionAvailable() }; }
+function claveMail() { const m = mailCfg(); if (!m.clave) return ''; try { return safeStorage.decryptString(Buffer.from(m.clave, 'base64')); } catch { return ''; } }
+
+// Arma el .zip: datos.json completo + facturas de los meses indicados (por el mes en el nombre o por fecha de carga).
+function armarZip(meses) {
+  const { fflate } = require('./vendor/mail.js');
+  const datos = readJSON(FILE()) || {};
+  const nombres = Object.fromEntries((datos.inquilinos || []).map(t => [t.id, limpiarNombre(t.nombre || t.id)]));
+  const files = { 'datos.json': new Uint8Array(fs.readFileSync(FILE())) };
+  if (fs.existsSync(IPC_FILE())) files['ipc.json'] = new Uint8Array(fs.readFileSync(IPC_FILE()));
+  let nFact = 0, bytes = 0;
+  const base = FACT_DIR();
+  for (const tid of fs.readdirSync(base)) {
+    const dir = path.join(base, tid);
+    if (tid.startsWith('_') || !fs.statSync(dir).isDirectory()) continue;
+    for (const f of fs.readdirSync(dir)) {
+      const abs = path.join(dir, f), st = fs.statSync(abs);
+      if (!st.isFile() || f.startsWith('.')) continue;
+      const porNombre = meses.some(ym => f.startsWith(ym)), porFecha = meses.includes(ymDe(st.mtime));
+      if (!porNombre && !porFecha) continue;
+      files[`facturas/${nombres[tid] || tid}/${f}`] = new Uint8Array(fs.readFileSync(abs)); nFact++; bytes += st.size;
+    }
+  }
+  const zip = fflate.zipSync(files, { level: 6 });
+  return { zip: Buffer.from(zip), nFact, bytes };
+}
+async function enviarCopia(meses, esPrueba) {
+  const m = mailCfg(), clave = claveMail();
+  if (!m.usuario || !clave) throw new Error('Falta configurar la cuenta de Gmail y la contraseña de aplicación');
+  const { nodemailer } = require('./vendor/mail.js');
+  const { zip, nFact } = armarZip(meses);
+  if (zip.length > 24 * 1024 * 1024) throw new Error(`La copia pesa ${(zip.length / 1048576).toFixed(1)} MB y Gmail admite hasta 25 MB`);
+  const etiqueta = meses.map(nombreMes).join(', ');
+  const tr = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: m.usuario, pass: clave } });
+  await tr.sendMail({
+    from: `Alquileres IPC <${m.usuario}>`, to: m.para || m.usuario,
+    subject: `${esPrueba ? '[Prueba] ' : ''}Alquileres IPC: copia de ${etiqueta}`,
+    text: `Copia de seguridad de Alquileres IPC (${etiqueta}).\n\nAdjunto: datos completos de la app (inquilinos, cobros, contratos e IPC) y ${nFact} ${nFact === 1 ? 'factura' : 'facturas'} del período.\n\nPara restaurar: en la app, Ajustes › Restaurar copia, y elegí el archivo datos.json que está dentro del .zip. Las facturas se copian a mano a la carpeta de datos (Ajustes › Abrir carpeta de datos › facturas).\n`,
+    attachments: [{ filename: `alquileres-copia-${meses[meses.length - 1]}.zip`, content: zip }],
+  });
+  return { nFact, mb: zip.length / 1048576 };
+}
+// Copia del programa: toda la carpeta resources\app (código, íconos, fuentes y librerías), en un mail aparte.
+function armarZipPrograma() {
+  const { fflate } = require('./vendor/mail.js');
+  const files = {};
+  const recorrer = (dir, rel) => {
+    for (const f of fs.readdirSync(dir)) {
+      if (f === 'node_modules' || f.startsWith('.')) continue;
+      const abs = path.join(dir, f), st = fs.statSync(abs);
+      if (st.isDirectory()) recorrer(abs, rel + f + '/');
+      else if (st.isFile()) files['app/' + rel + f] = new Uint8Array(fs.readFileSync(abs));
+    }
+  };
+  for (const f of ['main.js', 'preload.js', 'package.json']) if (fs.existsSync(path.join(__dirname, f))) files['app/' + f] = new Uint8Array(fs.readFileSync(path.join(__dirname, f)));
+  for (const d of ['renderer', 'assets', 'vendor']) if (fs.existsSync(path.join(__dirname, d))) recorrer(path.join(__dirname, d), d + '/');
+  return Buffer.from(fflate.zipSync(files, { level: 9 }));
+}
+async function enviarPrograma(etiqueta, esPrueba) {
+  const m = mailCfg(), clave = claveMail();
+  if (!m.usuario || !clave) throw new Error('Falta configurar la cuenta de Gmail y la contraseña de aplicación');
+  const { nodemailer } = require('./vendor/mail.js');
+  const zip = armarZipPrograma(), version = (readJSON(path.join(__dirname, 'package.json')) || {}).version || '';
+  const tr = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: m.usuario, pass: clave } });
+  await tr.sendMail({
+    from: `Alquileres IPC <${m.usuario}>`, to: m.para || m.usuario,
+    subject: `${esPrueba ? '[Prueba] ' : ''}Alquileres IPC: copia del programa (${etiqueta})`,
+    text: `Copia del programa Alquileres IPC${version ? ' (versión ' + version + ')' : ''}, tal como estaba en ${etiqueta}.\n\nNo contiene datos de inquilinos: esos van en el otro mail de copia.\n\nPara restaurar el programa: descomprimí el .zip y reemplazá la carpeta "app" que está en Escritorio\\Alquileres\\resources por la carpeta "app" del .zip. Si se perdió todo, primero hace falta el programa base (Alquileres IPC.exe y sus archivos), que se puede volver a pedir.\n`,
+    attachments: [{ filename: `alquileres-programa-${new Date().toISOString().slice(0, 10)}.zip`, content: zip }],
+  });
+  return { mb: zip.length / 1048576 };
+}
+// Meses pendientes: el actual si hoy es el último día del mes, y los anteriores que no se enviaron.
+function mesesPendientes(hoy = new Date()) {
+  const m = mailCfg(); if (!m.habilitado) return [];
+  const ultimoDia = new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0).getDate() === hoy.getDate();
+  const fin = ultimoDia ? ymDe(hoy) : ymDe(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1));
+  const desde = m.ultimoEnviado || ymDe(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1));
+  const out = []; let [y, mm] = desde.split('-').map(Number);
+  for (let i = 0; i < 24; i++) { const d = new Date(y, mm, 1); const k = ymDe(d); if (k > fin) break; out.push(k); y = d.getFullYear(); mm = d.getMonth() + 1; }
+  return out.slice(-3);
+}
+let enviando = false;
+async function revisarCopiaMensual() {
+  if (enviando) return; const meses = mesesPendientes(); if (!meses.length) return;
+  enviando = true;
+  try {
+    const r = await enviarCopia(meses, false);
+    guardarMail({ ...mailCfg(), ultimoEnviado: meses[meses.length - 1], ultimoResultado: `ok|${new Date().toISOString()}|${r.nFact}` });
+    let prog = '';
+    try { await enviarPrograma(nombreMes(meses[meses.length - 1]), false); prog = ' y otro con la copia del programa'; } catch (e2) { prog = '. La copia del programa no se pudo enviar: ' + String(e2 && e2.message || e2).slice(0, 80); }
+    if (Notification.isSupported()) new Notification({ title: 'Copia mensual enviada', body: `Se envió la copia de ${meses.map(nombreMes).join(', ')} a ${mailCfg().para || mailCfg().usuario} (${r.nFact} facturas)${prog}.`, icon: ICON }).show();
+  } catch (e) {
+    const msg = String(e && e.message || e);
+    guardarMail({ ...mailCfg(), ultimoResultado: `error|${new Date().toISOString()}|${msg}` });
+    if (Notification.isSupported()) new Notification({ title: 'No se pudo enviar la copia mensual', body: msg.slice(0, 200) + ' Se vuelve a intentar en una hora.', icon: ICON }).show();
+  } finally { enviando = false; if (win) win.webContents.send('mail-estado'); }
+}
+ipcMain.handle('mail:estado', () => estadoMail());
+ipcMain.handle('mail:guardar', (_e, d) => {
+  const m = mailCfg(), usuario = String(d && d.usuario || '').trim(), para = String(d && d.para || '').trim();
+  const okMail = x => !x || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x);
+  if (!okMail(usuario) || !okMail(para)) return { ok: false, error: 'Revisá las direcciones de correo' };
+  let clave = m.clave;
+  if (d && typeof d.clave === 'string' && d.clave.trim()) {
+    if (!safeStorage.isEncryptionAvailable()) return { ok: false, error: 'Windows no permite cifrar la contraseña en esta computadora' };
+    clave = safeStorage.encryptString(d.clave.replace(/\s+/g, '')).toString('base64');
+  }
+  if (d && d.borrarClave) clave = '';
+  // Al activar por primera vez, se toma como enviado el mes anterior: la primera copia sale el último día de este mes.
+  const ultimoEnviado = m.ultimoEnviado || ymDe(new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1));
+  guardarMail({ ...m, usuario, para, clave, habilitado: !!(d && d.habilitado), ultimoEnviado });
+  return { ok: true, estado: estadoMail() };
+});
+ipcMain.handle('mail:probar', async () => {
+  try { const r = await enviarCopia([ymDe(new Date())], true); let prog = null; try { prog = await enviarPrograma(nombreMes(ymDe(new Date())), true); } catch (e2) { prog = { error: String(e2 && e2.message || e2) }; } return { ok: true, ...r, prog }; }
+  catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+});
+
+function createWindow(visible) {
+  win = new BrowserWindow({
+    width: 1200, height: 860, minWidth: 380, minHeight: 500,
+    title: 'Alquileres IPC', icon: ICON, show: false,
+    backgroundColor: '#16191e',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
+  });
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  if (visible) win.once('ready-to-show', () => win.show());
+  // Al cerrar, si está activado el segundo plano, se oculta en vez de salir (los avisos siguen funcionando).
+  win.on('close', (ev) => {
+    if (saliendo || !config.segundoPlano) return;
+    ev.preventDefault(); win.hide();
+    if (!avisoSegundoPlano && Notification.isSupported()) {
+      avisoSegundoPlano = true;
+      new Notification({ title: 'Alquileres IPC sigue abierta', body: 'Queda junto al reloj para avisarte de aumentos y cobros. Para cerrarla del todo: clic derecho en el ícono > Salir.', icon: ICON }).show();
+    }
+  });
+  win.on('closed', () => { win = null; });
+  // Los enlaces externos se abren en el navegador, nunca dentro de la app.
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (ev, url) => { if (!url.startsWith('file://')) { ev.preventDefault(); if (/^https:\/\//.test(url)) shell.openExternal(url); } });
+}
+
+Menu.setApplicationMenu(Menu.buildFromTemplate([
+  { label: 'Archivo', submenu: [{ role: 'reload', label: 'Recargar' }, { type: 'separator' }, { label: 'Salir', accelerator: 'CmdOrCtrl+Q', click: () => { saliendo = true; app.quit(); } }] },
+  { label: 'Ver', submenu: [{ role: 'zoomIn', label: 'Agrandar' }, { role: 'zoomOut', label: 'Achicar' }, { role: 'resetZoom', label: 'Tamaño normal' }, { type: 'separator' }, { role: 'togglefullscreen', label: 'Pantalla completa' }] },
+]));
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.setAppUserModelId(APP_ID);
+  app.on('second-instance', mostrar);
+  app.on('before-quit', () => { saliendo = true; });
+  app.whenReady().then(() => {
+    nativeTheme.themeSource = 'dark';
+    if (!fs.existsSync(CONFIG())) writeJSONAtomic(CONFIG(), config);
+    aplicarInicioWindows(); accesoMenuInicio(); crearTray(); copiaDiaria();
+    createWindow(!(ocultaAlIniciar && config.segundoPlano));
+    setTimeout(revisarCopiaMensual, 60 * 1000); setInterval(revisarCopiaMensual, 60 * 60 * 1000);
+  });
+  app.on('window-all-closed', () => { if (!config.segundoPlano || saliendo) app.quit(); });
+}
+
+module.exports = { parseIpcCsv, parseIndecCsv, parseInformes };
