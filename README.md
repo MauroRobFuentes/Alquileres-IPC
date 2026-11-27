@@ -36,7 +36,7 @@ Cada vez que se sube una etiqueta de versión (por ejemplo `v1.3.0`), GitHub arm
 
 El armado también se puede lanzar a mano desde la pestaña **Actions › Armar programa para Windows › Run workflow**; en ese caso los archivos quedan para descargar en la ejecución durante 30 días.
 
-Para publicar una versión nueva: cambiar `version` en `package.json`, hacer commit y subir la etiqueta (`git tag v1.3.1 && git push origin v1.3.1`).
+Para publicar una versión nueva: cambiar `version` en `package.json` y hacer commit; después, en GitHub, **Releases › Draft a new release**, escribir la etiqueta (por ejemplo `v1.3.1`), tocar **Publish release** y esperar unos 10 minutos a que el armado adjunte el instalador y el zip.
 
 ### Pasar de la carpeta del Escritorio al programa instalado
 
