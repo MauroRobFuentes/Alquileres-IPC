@@ -172,6 +172,7 @@ details.year[open]>summary{border-bottom:1px solid var(--rule)}
 .cok{display:inline-flex;align-items:center;gap:6px;color:var(--ok);font-weight:600}.cpar{color:var(--amb);font-weight:600}
 .finbox{margin-top:28px}.finbox>summary{font-size:20px;font-weight:600;color:var(--ink);min-height:44px}.finbox .t{opacity:.85}
 .contratos{margin:6px 0 0;padding-left:20px;font-size:15px}.contratos li{margin:4px 0}
+.mrow.gracia{opacity:.75}.mrow.gracia .mm span{color:var(--mut)}
 .mrow.extra{background:var(--red-bg)}
 .dnums{display:flex;gap:32px;flex-wrap:wrap}
 .chks{display:grid;gap:4px;margin-top:8px}
@@ -410,12 +411,17 @@ pre,.scroll{overflow-x:auto}
     <div><label for="fLocal">Local <small>(opcional)</small></label><input id="fLocal" autocomplete="off" placeholder="Local 3, Av. San Martín 450"></div>
   </div>
   <div class="g2">
-    <div><label for="fMonto">Alquiler inicial ($)</label><input id="fMonto" inputmode="numeric" required placeholder="450000"></div>
+    <div><label for="fMonto">Alquiler inicial ($) <small>(si hay período sin cargo: al empezar a pagar)</small></label><input id="fMonto" inputmode="numeric" required placeholder="450000"></div>
     <div><label for="fInicio">Inicio del contrato</label><input id="fInicio" type="month" required placeholder="2026-03"></div>
   </div>
   <div class="g2">
     <div><label for="fPeriodo">Aumenta cada</label><select id="fPeriodo"><option value="1">1 mes</option><option value="2">2 meses</option><option value="3">3 meses</option><option value="4" selected>4 meses</option><option value="6">6 meses</option><option value="12">12 meses</option></select></div>
     <div><label for="fDur">Duración <small>(meses, 0 = sin fin)</small></label><input id="fDur" inputmode="numeric" value="36"></div>
+  </div>
+  <label class="chk" style="min-height:40px;margin-top:10px"><input type="checkbox" id="fGracia"> Tiene un período sin cargo al comienzo (por ejemplo, por reparaciones)</label>
+  <div class="g2" id="graciaBox" hidden>
+    <div><label for="fGraciaHasta">Sin cargo hasta <small>(inclusive)</small></label><input id="fGraciaHasta" type="month"></div>
+    <div><label for="fGraciaMotivo">Motivo <small>(opcional)</small></label><input id="fGraciaMotivo" autocomplete="off" placeholder="Reparaciones"></div>
   </div>
   <label for="fRez">Meses de IPC que usa cada aumento</label>
   <select id="fRez"><option value="1">Los meses anteriores al aumento (ej.: nov usa jul–oct)</option><option value="2">Los últimos publicados al inicio del mes (ej.: nov usa jun–sep)</option></select>
