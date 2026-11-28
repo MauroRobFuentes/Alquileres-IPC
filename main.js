@@ -270,7 +270,7 @@ ipcMain.handle('link:abrir', (_e, url) => { if (/^https:\/\//.test(url)) shell.o
 const APP_ID = 'ar.alquileres.ipc';
 const ICON = path.join(__dirname, 'assets', 'icono-256.png');
 const CONFIG = () => path.join(DIR(), 'config.json');
-let config = { segundoPlano: true, inicioWindows: true, ...(readJSON(CONFIG()) || {}) };
+let config = { segundoPlano: true, inicioWindows: true, iniciarMinimizada: true, ...(readJSON(CONFIG()) || {}) };
 let win = null, tray = null, saliendo = false, avisoSegundoPlano = false;
 const ocultaAlIniciar = process.argv.includes('--oculta');
 
@@ -279,8 +279,10 @@ function aplicarInicioWindows() {
   try { app.setLoginItemSettings({ openAtLogin: !!config.inicioWindows, path: process.execPath, args: ['--oculta'] }); } catch { /* sin permisos: se ignora */ }
 }
 function mostrar() {
-  if (!win) return createWindow(true);
+  if (!win) return createWindow('normal');
   if (win.isMinimized()) win.restore();
+  // Si arrancó oculta, recién ahora se aplica el maximizado guardado (maximizar antes la hacía aparecer).
+  if (!win.isVisible() && config.ventana && config.ventana.maximizada) win.maximize();
   win.show(); win.focus();
 }
 function crearTray() {
@@ -306,7 +308,7 @@ function accesoMenuInicio() {
 }
 ipcMain.handle('config:get', () => config);
 ipcMain.handle('config:set', (_e, c) => {
-  config = { ...config, segundoPlano: !!(c && c.segundoPlano), inicioWindows: !!(c && c.inicioWindows) };
+  config = { ...config, segundoPlano: !!(c && c.segundoPlano), inicioWindows: !!(c && c.inicioWindows), iniciarMinimizada: !!(c && c.iniciarMinimizada) };
   writeJSONAtomic(CONFIG(), config);
   aplicarInicioWindows();
   if (config.segundoPlano) crearTray(); else quitarTray();
@@ -461,7 +463,8 @@ ipcMain.handle('menu:contextual', (e, items) => new Promise((resolve) => {
   Menu.buildFromTemplate(tpl).popup({ window: BrowserWindow.fromWebContents(e.sender), callback: () => setTimeout(() => fin(null), 100) });
 }));
 
-function createWindow(visible) {
+// modo: 'normal' (se ve), 'bandeja' (oculta junto al reloj) o 'minimizada' (en la barra de tareas).
+function createWindow(modo) {
   win = new BrowserWindow({
     width: 1200, height: 860, minWidth: 720, minHeight: 500, ...ventanaGuardada(),
     title: 'Alquileres IPC', icon: ICON, show: false,
@@ -469,8 +472,9 @@ function createWindow(visible) {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
-  if (config.ventana && config.ventana.maximizada) win.maximize();
-  if (visible) win.once('ready-to-show', () => win.show());
+  const max = !!(config.ventana && config.ventana.maximizada);
+  if (modo === 'minimizada') { win.once('ready-to-show', () => win.minimize()); if (max) win.once('restore', () => win.maximize()); }
+  else if (modo !== 'bandeja') { if (max) win.maximize(); win.once('ready-to-show', () => win.show()); }
   for (const ev of ['resize', 'move', 'maximize', 'unmaximize']) win.on(ev, guardarVentana);
   // Al cerrar, si está activado el segundo plano, se oculta en vez de salir (los avisos siguen funcionando).
   win.on('close', (ev) => {
@@ -568,7 +572,7 @@ else {
     nativeTheme.themeSource = 'dark';
     if (!fs.existsSync(CONFIG())) writeJSONAtomic(CONFIG(), config);
     aplicarInicioWindows(); accesoMenuInicio(); crearTray(); copiaDiaria();
-    createWindow(!(ocultaAlIniciar && config.segundoPlano));
+    createWindow(ocultaAlIniciar && config.iniciarMinimizada ? (config.segundoPlano ? 'bandeja' : 'minimizada') : 'normal');
     setTimeout(revisarCopiaMensual, 60 * 1000); setInterval(revisarCopiaMensual, 60 * 60 * 1000);
     iniciarActualizador();
   });

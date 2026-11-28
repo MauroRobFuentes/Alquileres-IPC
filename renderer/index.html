@@ -229,7 +229,7 @@ pre,.scroll{overflow-x:auto}
 #ipcLine button{margin-left:8px}
 .ver{font-size:13px;font-weight:400;color:var(--mut);margin-left:10px;letter-spacing:.02em;vertical-align:middle}
 .updbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:14px;padding:10px 14px;border-radius:8px;background:var(--blue-bg);color:var(--blue);font-size:15px}
-.updbar b{font-weight:600}.updbar .sp{flex:1}.updbar button{min-height:38px;font-size:14px}
+.updbar[hidden]{display:none}.updbar b{font-weight:600}.updbar .sp{flex:1}.updbar button{min-height:38px;font-size:14px}
 .updbar .lnk{background:none;border:0;color:inherit;text-decoration:underline;padding:0 4px;min-height:0}
 .updnotas{white-space:pre-line;margin:8px 0 0;max-height:220px;overflow:auto}
 </style>
@@ -349,7 +349,8 @@ pre,.scroll{overflow-x:auto}
     <h2 style="margin-top:32px">Segundo plano</h2>
     <div class="chks">
       <label class="chk"><input type="checkbox" id="cfgBg"> Al cerrar la ventana, seguir abierta junto al reloj</label>
-      <label class="chk"><input type="checkbox" id="cfgIni"> Abrir al iniciar Windows (en segundo plano)</label>
+      <label class="chk"><input type="checkbox" id="cfgIni"> Abrir al iniciar Windows</label>
+      <label class="chk" style="margin-left:30px"><input type="checkbox" id="cfgMin"> Empezar minimizada, sin mostrar la ventana</label>
     </div>
     <div class="tools"><button type="button" id="btnEscritorio">Crear acceso directo en el Escritorio</button></div>
     <h2 style="margin-top:32px">Versión y actualizaciones</h2>

@@ -1,7 +1,7 @@
 {
   "name": "alquileres-ipc",
   "productName": "Alquileres IPC",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Gestión de alquileres con actualización por IPC (INDEC)",
   "main": "main.js",
   "author": "Mauro Fuentes",

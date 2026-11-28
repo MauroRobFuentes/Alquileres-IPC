@@ -855,7 +855,8 @@ for(const id of ['avAum','avDias','avIpc','avCob','avVenc','avFac'])$('#'+id).ad
   state.prefs={...state.prefs,avisos:normAv({aumentos:$('#avAum').checked,diasAntes:+$('#avDias').value,ipc:$('#avIpc').checked,cobros:$('#avCob').checked,diaVenc:$('#avVenc').value,facturas:$('#avFac').checked})};
   pintarAvisos();save();render();
 });
-for(const id of ['cfgBg','cfgIni'])$('#'+id).addEventListener('change',async()=>{if(!api||!api.setConfig)return;const c=await api.setConfig({segundoPlano:$('#cfgBg').checked,inicioWindows:$('#cfgIni').checked});$('#cfgBg').checked=c.segundoPlano;$('#cfgIni').checked=c.inicioWindows;toast('Ajuste guardado')});
+function pintarCfg(c){$('#cfgBg').checked=!!c.segundoPlano;$('#cfgIni').checked=!!c.inicioWindows;$('#cfgMin').checked=c.iniciarMinimizada!==false;$('#cfgMin').disabled=!c.inicioWindows;$('#cfgMin').closest('label').style.opacity=c.inicioWindows?'':'.5'}
+for(const id of ['cfgBg','cfgIni','cfgMin'])$('#'+id).addEventListener('change',async()=>{if(!api||!api.setConfig)return;const c=await api.setConfig({segundoPlano:$('#cfgBg').checked,inicioWindows:$('#cfgIni').checked,iniciarMinimizada:$('#cfgMin').checked});pintarCfg(c);toast('Ajuste guardado')});
 $('#btnProbarAviso').addEventListener('click',async()=>{if(!api||!api.aviso)return toast('Disponible en la app de escritorio');const ok=await api.aviso('Aviso de prueba','Así vas a ver los avisos de aumentos, IPC, cobros y facturas.',null);if(!ok)toast('Windows no permite mostrar notificaciones: revisá Configuración › Sistema › Notificaciones')});
 $('#btnEscritorio').addEventListener('click',async()=>{if(!api||!api.accesoEscritorio)return;const r=await api.accesoEscritorio();toast(r&&r.ok?'Acceso directo creado en el Escritorio':'No se pudo crear el acceso directo'+(r&&r.error?': '+r.error:''))});
 if(api&&api.onAbrirInquilino)api.onAbrirInquilino(tid=>{if(state.inquilinos.some(t=>t.id===tid))abrirDetalle(tid)});
@@ -900,7 +901,7 @@ setInterval(()=>{const d=new Date(),n=d.getFullYear()*12+d.getMonth();if(n!==NOW
 (async()=>{
   try{const s=await store.leer();if(s){state=norm(s);applyTema(state.prefs.tema)}}catch(e){}
   pintarAvisos();pintarTxtFac();pintarMail();pintarCopias();
-  try{if(api&&api.getConfig){const c=await api.getConfig();$('#cfgBg').checked=!!c.segundoPlano;$('#cfgIni').checked=!!c.inicioWindows}}catch(e){}
+  try{if(api&&api.getConfig){const c=await api.getConfig();pintarCfg(c)}}catch(e){}
   try{const x=await store.leerIpc();if(x)applySerie(x)}catch(e){}
   render();
   buscarIpc(false);
