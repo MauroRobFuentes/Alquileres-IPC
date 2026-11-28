@@ -677,7 +677,7 @@ $('#mailProbar').addEventListener('click',async()=>{
   if(!api||!api.mailProbar)return;const b=$('#mailProbar');b.disabled=true;b.textContent='Enviando…';$('#mailErr').textContent='';
   try{if($('#mailClave').value||$('#mailUser').value){const r0=await api.mailGuardar({habilitado:$('#mailOn').checked,usuario:$('#mailUser').value.trim(),para:$('#mailPara').value.trim(),clave:$('#mailClave').value});if(!r0.ok){$('#mailErr').textContent=r0.error;return}}
     const r=await api.mailProbar();
-    if(r.ok)toast(`Prueba enviada: 2 mails, uno con los datos (${r.nFact} ${r.nFact===1?'factura':'facturas'}, ${r.mb.toLocaleString('es-AR',{maximumFractionDigits:1})} MB) y otro con el programa${r.prog&&r.prog.error?' (este último falló: '+r.prog.error+')':''}. Revisá tu correo.`);
+    if(r.ok)toast(`Prueba enviada${r.partes>1?` en ${r.partes} mails`:''}: datos y ${r.nFact} ${r.nFact===1?'factura':'facturas'}, ${r.mb.toLocaleString('es-AR',{maximumFractionDigits:1})} MB. Revisá tu correo.`);
     else $('#mailErr').textContent=/Invalid login|535|Username and Password not accepted/i.test(r.error)?'Gmail rechazó el acceso: revisá la cuenta y la contraseña de aplicación.':'No se pudo enviar: '+r.error;
   }catch(err){$('#mailErr').textContent=/No handler registered/i.test(String(err&&err.message))?MSG_REINICIO:'No se pudo enviar: '+(err&&err.message||err)}
   finally{b.disabled=false;b.textContent='Enviar una prueba ahora';pintarMail()}

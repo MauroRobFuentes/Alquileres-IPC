@@ -338,14 +338,16 @@ function guardarMail(m) { config = { ...config, mail: m }; writeJSONAtomic(CONFI
 function estadoMail() { const m = mailCfg(); return { habilitado: !!m.habilitado, usuario: m.usuario, para: m.para, tieneClave: !!m.clave, ultimoEnviado: m.ultimoEnviado, ultimoResultado: m.ultimoResultado, cifrado: safeStorage.isEncryptionAvailable() }; }
 function claveMail() { const m = mailCfg(); if (!m.clave) return ''; try { return safeStorage.decryptString(Buffer.from(m.clave, 'base64')); } catch { return ''; } }
 
-// Arma el .zip: datos.json completo + facturas de los meses indicados (por el mes en el nombre o por fecha de carga).
-function armarZip(meses) {
+// Arma la copia: datos.json + ipc.json + facturas de los meses indicados (por el mes en el nombre o por fecha de carga).
+// Si no entra en un mail (Gmail admite 25 MB), se reparte en varias partes de hasta ~20 MB cada una.
+const LIMITE_PARTE = 20 * 1024 * 1024;
+function armarZips(meses) {
   const { fflate } = require('./vendor/mail.js');
   const datos = readJSON(FILE()) || {};
   const nombres = Object.fromEntries((datos.inquilinos || []).map(t => [t.id, limpiarNombre(t.nombre || t.id)]));
-  const files = { 'datos.json': new Uint8Array(fs.readFileSync(FILE())) };
-  if (fs.existsSync(IPC_FILE())) files['ipc.json'] = new Uint8Array(fs.readFileSync(IPC_FILE()));
-  let nFact = 0, bytes = 0;
+  const base0 = { 'datos.json': new Uint8Array(fs.readFileSync(FILE())) };
+  if (fs.existsSync(IPC_FILE())) base0['ipc.json'] = new Uint8Array(fs.readFileSync(IPC_FILE()));
+  const facturas = [], omitidas = [];
   const base = FACT_DIR();
   for (const tid of fs.readdirSync(base)) {
     const dir = path.join(base, tid);
@@ -355,57 +357,46 @@ function armarZip(meses) {
       if (!st.isFile() || f.startsWith('.')) continue;
       const porNombre = meses.some(ym => f.startsWith(ym)), porFecha = meses.includes(ymDe(st.mtime));
       if (!porNombre && !porFecha) continue;
-      files[`facturas/${nombres[tid] || tid}/${f}`] = new Uint8Array(fs.readFileSync(abs)); nFact++; bytes += st.size;
+      const nombre = `facturas/${nombres[tid] || tid}/${f}`;
+      if (st.size > LIMITE_PARTE) { omitidas.push(`${nombres[tid] || tid}/${f}`); continue; }
+      facturas.push({ nombre, abs, size: st.size });
     }
   }
-  const zip = fflate.zipSync(files, { level: 6 });
-  return { zip: Buffer.from(zip), nFact, bytes };
+  // Reparto: la primera parte lleva los datos; las facturas se agregan en orden hasta llenar cada parte.
+  facturas.sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const grupos = [[]]; let usado = base0['datos.json'].length + (base0['ipc.json'] ? base0['ipc.json'].length : 0);
+  for (const fct of facturas) {
+    if (usado + fct.size > LIMITE_PARTE && grupos[grupos.length - 1].length) { grupos.push([]); usado = 0; }
+    grupos[grupos.length - 1].push(fct); usado += fct.size;
+  }
+  const partes = grupos.map((g, i) => {
+    const files = i === 0 ? { ...base0 } : {};
+    for (const fct of g) files[fct.nombre] = new Uint8Array(fs.readFileSync(fct.abs));
+    return { zip: Buffer.from(fflate.zipSync(files, { level: 6 })), nFact: g.length };
+  });
+  return { partes, nFact: facturas.length, omitidas };
 }
 async function enviarCopia(meses, esPrueba) {
   const m = mailCfg(), clave = claveMail();
   if (!m.usuario || !clave) throw new Error('Falta configurar la cuenta de Gmail y la contraseña de aplicación');
   const { nodemailer } = require('./vendor/mail.js');
-  const { zip, nFact } = armarZip(meses);
-  if (zip.length > 24 * 1024 * 1024) throw new Error(`La copia pesa ${(zip.length / 1048576).toFixed(1)} MB y Gmail admite hasta 25 MB`);
-  const etiqueta = meses.map(nombreMes).join(', ');
+  const { partes, nFact, omitidas } = armarZips(meses);
+  const etiqueta = meses.map(nombreMes).join(', '), n = partes.length;
   const tr = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: m.usuario, pass: clave } });
-  await tr.sendMail({
-    from: `Alquileres IPC <${m.usuario}>`, to: m.para || m.usuario,
-    subject: `${esPrueba ? '[Prueba] ' : ''}Alquileres IPC: copia de ${etiqueta}`,
-    text: `Copia de seguridad de Alquileres IPC (${etiqueta}).\n\nAdjunto: datos completos de la app (inquilinos, cobros, contratos e IPC) y ${nFact} ${nFact === 1 ? 'factura' : 'facturas'} del período.\n\nPara restaurar: en la app, Ajustes › Restaurar copia, y elegí el archivo datos.json que está dentro del .zip. Las facturas se copian a mano a la carpeta de datos (Ajustes › Abrir carpeta de datos › facturas).\n`,
-    attachments: [{ filename: `alquileres-copia-${meses[meses.length - 1]}.zip`, content: zip }],
-  });
-  return { nFact, mb: zip.length / 1048576 };
-}
-// Copia del programa: toda la carpeta resources\app (código, íconos, fuentes y librerías), en un mail aparte.
-function armarZipPrograma() {
-  const { fflate } = require('./vendor/mail.js');
-  const files = {};
-  const recorrer = (dir, rel) => {
-    for (const f of fs.readdirSync(dir)) {
-      if (f === 'node_modules' || f.startsWith('.')) continue;
-      const abs = path.join(dir, f), st = fs.statSync(abs);
-      if (st.isDirectory()) recorrer(abs, rel + f + '/');
-      else if (st.isFile()) files['app/' + rel + f] = new Uint8Array(fs.readFileSync(abs));
-    }
-  };
-  for (const f of ['main.js', 'preload.js', 'package.json']) if (fs.existsSync(path.join(__dirname, f))) files['app/' + f] = new Uint8Array(fs.readFileSync(path.join(__dirname, f)));
-  for (const d of ['renderer', 'assets', 'vendor']) if (fs.existsSync(path.join(__dirname, d))) recorrer(path.join(__dirname, d), d + '/');
-  return Buffer.from(fflate.zipSync(files, { level: 9 }));
-}
-async function enviarPrograma(etiqueta, esPrueba) {
-  const m = mailCfg(), clave = claveMail();
-  if (!m.usuario || !clave) throw new Error('Falta configurar la cuenta de Gmail y la contraseña de aplicación');
-  const { nodemailer } = require('./vendor/mail.js');
-  const zip = armarZipPrograma(), version = (readJSON(path.join(__dirname, 'package.json')) || {}).version || '';
-  const tr = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: m.usuario, pass: clave } });
-  await tr.sendMail({
-    from: `Alquileres IPC <${m.usuario}>`, to: m.para || m.usuario,
-    subject: `${esPrueba ? '[Prueba] ' : ''}Alquileres IPC: copia del programa (${etiqueta})`,
-    text: `Copia del programa Alquileres IPC${version ? ' (versión ' + version + ')' : ''}, tal como estaba en ${etiqueta}.\n\nNo contiene datos de inquilinos: esos van en el otro mail de copia.\n\nPara restaurar el programa: descomprimí el .zip y reemplazá la carpeta "app" que está en Escritorio\\Alquileres\\resources por la carpeta "app" del .zip. Si se perdió todo, primero hace falta el programa base (Alquileres IPC.exe y sus archivos), que se puede volver a pedir.\n`,
-    attachments: [{ filename: `alquileres-programa-${new Date().toISOString().slice(0, 10)}.zip`, content: zip }],
-  });
-  return { mb: zip.length / 1048576 };
+  for (let i = 0; i < n; i++) {
+    const p = partes[i], sufijo = n > 1 ? ` (parte ${i + 1} de ${n})` : '';
+    const texto = (i === 0
+      ? `Copia de seguridad de Alquileres IPC (${etiqueta})${sufijo}.\n\nAdjunto: datos completos de la app (inquilinos, cobros, contratos e IPC)${p.nFact ? ` y ${p.nFact} de las ${nFact} facturas del período` : ''}.${n > 1 ? `\nEl resto de las facturas llega en ${n - 1 === 1 ? 'otro mail' : `otros ${n - 1} mails`} con el mismo asunto.` : ''}\n\nPara restaurar: en la app, Ajustes › Datos › Restaurar copia, y elegí el archivo datos.json que está dentro del .zip. Las facturas se copian a mano a la carpeta de datos (Ajustes › Datos › Abrir carpeta de datos › facturas).\n`
+      : `Copia de seguridad de Alquileres IPC (${etiqueta})${sufijo}.\n\nAdjunto: ${p.nFact} ${p.nFact === 1 ? 'factura' : 'facturas'} del período. Los datos de la app van en la parte 1.\n`)
+      + (i === n - 1 && omitidas.length ? `\nNo se adjuntaron por superar los 20 MB (están en la carpeta de datos de la app): ${omitidas.join(', ')}.\n` : '');
+    await tr.sendMail({
+      from: `Alquileres IPC <${m.usuario}>`, to: m.para || m.usuario,
+      subject: `${esPrueba ? '[Prueba] ' : ''}Alquileres IPC: copia de ${etiqueta}${sufijo}`,
+      text: texto,
+      attachments: [{ filename: `alquileres-copia-${meses[meses.length - 1]}${n > 1 ? `-parte${i + 1}` : ''}.zip`, content: p.zip }],
+    });
+  }
+  return { nFact, partes: n, mb: partes.reduce((t, p) => t + p.zip.length, 0) / 1048576, omitidas: omitidas.length };
 }
 // Meses pendientes: el actual si hoy es el último día del mes, y los anteriores que no se enviaron.
 function mesesPendientes(hoy = new Date()) {
@@ -424,9 +415,7 @@ async function revisarCopiaMensual() {
   try {
     const r = await enviarCopia(meses, false);
     guardarMail({ ...mailCfg(), ultimoEnviado: meses[meses.length - 1], ultimoResultado: `ok|${new Date().toISOString()}|${r.nFact}` });
-    let prog = '';
-    try { await enviarPrograma(nombreMes(meses[meses.length - 1]), false); prog = ' y otro con la copia del programa'; } catch (e2) { prog = '. La copia del programa no se pudo enviar: ' + String(e2 && e2.message || e2).slice(0, 80); }
-    if (Notification.isSupported()) new Notification({ title: 'Copia mensual enviada', body: `Se envió la copia de ${meses.map(nombreMes).join(', ')} a ${mailCfg().para || mailCfg().usuario} (${r.nFact} facturas)${prog}.`, icon: ICON }).show();
+    if (Notification.isSupported()) new Notification({ title: 'Copia mensual enviada', body: `Se envió la copia de ${meses.map(nombreMes).join(', ')} a ${mailCfg().para || mailCfg().usuario} (${r.nFact} facturas${r.partes > 1 ? `, en ${r.partes} mails` : ''})${r.omitidas ? `. ${r.omitidas} archivo(s) superaban los 20 MB y quedaron solo en la computadora` : ''}.`, icon: ICON }).show();
   } catch (e) {
     const msg = String(e && e.message || e);
     guardarMail({ ...mailCfg(), ultimoResultado: `error|${new Date().toISOString()}|${msg}` });
@@ -450,7 +439,7 @@ ipcMain.handle('mail:guardar', (_e, d) => {
   return { ok: true, estado: estadoMail() };
 });
 ipcMain.handle('mail:probar', async () => {
-  try { const r = await enviarCopia([ymDe(new Date())], true); let prog = null; try { prog = await enviarPrograma(nombreMes(ymDe(new Date())), true); } catch (e2) { prog = { error: String(e2 && e2.message || e2) }; } return { ok: true, ...r, prog }; }
+  try { const r = await enviarCopia([ymDe(new Date())], true); return { ok: true, ...r }; }
   catch (e) { return { ok: false, error: String(e && e.message || e) }; }
 });
 
