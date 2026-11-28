@@ -874,7 +874,7 @@ function pintarUpd(){
   const L=$('#updLinea');const base='Tus datos no se tocan al actualizar.';
   L.style.color='';
   if(u.estado==='buscando')L.textContent='Buscando versiones nuevas…';
-  else if(u.estado==='descargando')L.textContent=`Descargando la versión ${u.version} (${u.progreso||0} %). Cuando termine te aviso.`;
+  else if(u.estado==='descargando')L.textContent=`Descargando la versión ${u.version} (${u.progreso||0} %)…`;
   else if(u.estado==='lista')L.textContent=`La versión ${u.version} ya está descargada: tocá "Actualizar ahora" arriba. `+base;
   else if(u.estado==='disponible')L.textContent=`Hay una versión nueva (${u.version}). `+base;
   else if(u.estado==='aldia')L.textContent=`Tenés la última versión${u.ultima?` (revisado el ${fechaHora(u.ultima)})`:''}. La app vuelve a revisar sola cada 6 horas.`;
