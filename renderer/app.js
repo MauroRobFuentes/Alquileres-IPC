@@ -120,7 +120,7 @@ function render(){
   $('#prox').innerHTML=ev.length?vis.map(e=>{
     const id=esc(e.t.id);let when,amt='',tag;
     if(e.k==='p'){const P=C.find(q=>q.t===e.t).c.pend;when=`Desde 1 ${MES[e.m%12].slice(0,3)} · vencido`;tag=`<span class="tg tp">Falta el IPC de ${MES[P.falta%12]}</span>`;amt=P.proy&&P.proy.montoParcial?`≈ ${ars(P.proy.montoEst)}`:'';}
-    else if(e.k==='f'){when=`${fechaCorta(e.m)} · ${enCuanto(e.m)}`;const rv=C.find(q=>q.t===e.t).c.renov;if(rv){amt=`${ars(rv.steps[0].monto)}`;tag='<span class="tg tc">Renovación</span>';}else tag=`<span class="tg tf">${e.t.rescision?'Rescisión: deja el local':'Fin de contrato'}</span>`;}
+    else if(e.k==='f'){when=`Último mes: ${mn(e.m-1)}`;const rv=C.find(q=>q.t===e.t).c.renov;if(rv){amt=`${ars(rv.steps[0].monto)}`;tag='<span class="tg tc">Renovación</span>';}else tag=`<span class="tg tf">${e.t.rescision?'Rescisión: deja el local':'Fin de contrato'}</span>`;}
     else{when=`${fechaCorta(e.m)} · ${enCuanto(e.m)}`;
       if(e.k==='c'){amt=`${ars(e.x.exacto.monto)} <small>+${pc(e.x.exacto.r)}</small>`;tag='<span class="tg tc">Monto confirmado</span>';}
       else{amt=`≈ ${ars(e.x.proy.montoEst)} <small>+${pc(e.x.proy.est)}</small>`;tag='<span class="tg te">Estimado</span>';}}
@@ -342,7 +342,7 @@ $('#rsForm').addEventListener('submit',e=>{
   e.preventDefault();const i=state.inquilinos.findIndex(q=>q.id===rescT);if(i<0)return;
   const t=state.inquilinos[i],c=calcT(t,index(official,state.ipcManual),NOW),m=mi($('#rsUltimo').value);
   if(m==null||m<c.m0){$('#rsErr').textContent=`Elegí un mes desde ${mn(c.m0)}.`;return}
-  if(c.end!=null&&m>=c.end){$('#rsErr').textContent=`El contrato ya termina en ${mn(c.end)}: elegí un mes anterior.`;return}
+  if(c.end!=null&&m>=c.end){$('#rsErr').textContent=`El último mes del contrato es ${mn(c.end-1)}: elegí ese o uno anterior.`;return}
   state.inquilinos[i]={...t,rescision:{ultimo:ms(m),registrada:hoy()}};$('#mResc').hidden=true;save();render();
   toast(`Contrato rescindido: último mes ${mn(m)}`,()=>{const j=state.inquilinos.findIndex(q=>q.id===t.id);if(j>=0){const x={...state.inquilinos[j]};delete x.rescision;state.inquilinos[j]=x;save();render()}});
 });
@@ -447,13 +447,13 @@ const puedeRenovar=(t,c)=>c.resc==null&&c.end!=null&&!c.renov;
 function estadoHtml(t,c){
   let st;
   if(c.futuro)st=`<p class="note e">El contrato empieza en ${mn(c.m0)}.</p>`;
-  else if(c.end&&c.end<=NOW)st=`<p class="note e">${c.resc!=null?`Contrato rescindido: último mes ${mn(c.resc)}.`:`Contrato finalizado en ${mn(c.end)}.`}</p>`;
+  else if(c.end&&c.end<=NOW)st=`<p class="note e">${c.resc!=null?`Contrato rescindido: último mes ${mn(c.resc)}.`:`Contrato finalizado: último mes ${mn(c.end-1)}.`}</p>`;
   else if(c.renov&&!c.next)st=`<p class="note n">Renovado: desde <b>${mn(c.renov.m0)}</b> empieza el contrato nuevo con <b>${ars(c.renov.steps[0].monto)}</b>.</p>`;
   else if(c.resc!=null)st=`<p class="note p">Contrato rescindido: deja el local después de <b>${mn(c.resc)}</b>. Mes extra a cobrar: <b>${montoMes(c,c.resc).est?'≈ ':''}${ars(extraResc(c))}</b>.</p>`;
   else if(c.pend)st=`<p class="note p">Aumento de <b>${mn(c.pend.mes)}</b> pendiente: falta el IPC de ${mn(c.pend.falta)}, que el INDEC publica a mediados de ${mn(c.pend.falta+1)}.</p>${proyHtml(c.pend.proy,c.p)}`;
   else if(c.next&&c.next.exacto)st=`<p class="note n">Desde <b>${mn(c.next.mes)}</b>: <b>${ars(c.next.exacto.monto)}</b> (+${pc(c.next.exacto.r)}, IPC ${mns(c.next.a+1)}–${mns(c.next.b)}${c.next.exacto.manual?', con dato a mano':''}).</p>`;
   else if(c.next)st=`<p class="note n">Próximo aumento: <b>${mn(c.next.mes)}</b> (IPC ${mns(c.next.a+1)}–${mns(c.next.b)}).</p>${proyHtml(c.next.proy,c.p)}`;
-  else st=`<p class="note e">No hay más aumentos dentro del contrato${c.end?' (termina en '+mn(c.end)+')':''}.</p>`;
+  else st=`<p class="note e">No hay más aumentos dentro del contrato${c.end?' (último mes: '+mn(c.end-1)+')':''}.</p>`;
   return st+(c.renov&&c.next?`<p class="sm mut" style="margin-top:6px">Renovado: desde ${mn(c.renov.m0)}, ${ars(c.renov.steps[0].monto)}.</p>`:'');
 }
 function historialHtml(c){
@@ -478,7 +478,7 @@ function chipsHtml(t,c){
   const out=[],ch=(k,x)=>`<span class="chip ${k}">${x}</span>`;
   if(c.enGracia)out.push(ch('neu',`Sin cargo hasta ${mns(c.gracia.hasta)}${c.gracia.motivo?' · '+esc(c.gracia.motivo):''}`));
   else if(c.futuro)out.push(ch('neu',`Empieza ${mns(c.m0)}`));
-  else if(c.end!=null&&c.end<=NOW)out.push(ch('neu',c.resc!=null?`Rescindido · último mes ${mns(c.resc)}`:`Finalizado ${mns(c.end)}`));
+  else if(c.end!=null&&c.end<=NOW)out.push(ch('neu',c.resc!=null?`Rescindido · último mes ${mns(c.resc)}`:`Finalizado · último mes ${mns(c.end-1)}`));
   else if(c.resc!=null)out.push(ch('bad',`Rescindido · deja el local tras ${mns(c.resc)} · extra ${montoMes(c,c.resc).est?'≈ ':''}${ars(extraResc(c))}`));
   else if(c.pend)out.push(ch('bad',`Aumento ${mns(c.pend.mes)} pendiente: falta IPC de ${MES[c.pend.falta%12]}`));
   else if(c.next&&c.next.exacto)out.push(ch('acc',`${fechaCorta(c.next.mes)}: ${ars(c.next.exacto.monto)} confirmado`));
@@ -490,7 +490,7 @@ function chipsHtml(t,c){
   else if(mesesFacturables(c).length)out.push(ch('ok','Cobros al día'));
   const ms_=mesesFacturables(c),f=state.facturas[t.id]||{},faltan=ms_.filter(m=>!f[ms(m)]).length;
   if(ms_.length)out.push(faltan?ch('warn',faltan===1?'Falta 1 factura':`Faltan ${faltan} facturas`):ch('ok','Facturas al día'));
-  if(c.end!=null&&c.end>NOW&&!c.renov){const k=c.end-NOW;out.push(ch(k<=12?'bad':'neu',k<=12?`Vence ${mns(c.end)} · en ${k} ${k===1?'mes':'meses'}`:`Vence ${mns(c.end)}`))}
+  if(c.end!=null&&c.end>NOW&&!c.renov){const k=c.end-NOW;out.push(ch(k<=12?'bad':'neu',`Último mes: ${mns(c.end-1)}`))}
   return out.join('');
 }
 function card(t,c){
