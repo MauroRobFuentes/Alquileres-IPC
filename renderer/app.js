@@ -255,7 +255,12 @@ function renderDetalle(I){
   </div></div>`;
   $('#vistaLista').hidden=true;box.hidden=false;
 }
-function abrirDetalle(idT){if(detalleId!==idT){detTab='cobros';añosAbiertos=new Set()}detalleId=idT;showTab('alquileres');render();window.scrollTo(0,0);chequearArchivos()}
+// ---- Desplazamiento: en pantalla ancha cada panel se desplaza por separado y la vista general recuerda su posición ----
+const anchoCompleto=()=>window.innerWidth>1000;
+const panelDer=()=>anchoCompleto()?document.querySelector('.mdmain'):document.scrollingElement;
+let scrollResumen=0;
+function volverResumen(){if(!detalleId)return;detalleId=null;render();const p=panelDer();requestAnimationFrame(()=>{p.scrollTop=scrollResumen})}
+function abrirDetalle(idT){const nuevo=detalleId!==idT;if(!detalleId&&!$('#panel-alquileres').hidden)scrollResumen=panelDer().scrollTop;if(nuevo){detTab='cobros';añosAbiertos=new Set()}detalleId=idT;showTab('alquileres');render();if(nuevo)panelDer().scrollTop=0;chequearArchivos()}
 async function chequearArchivos(){
   if(!window.api||!detalleId)return;const f=state.facturas[detalleId]||{},rels=Object.values(f).map(x=>x.archivo);if(!rels.length)return;
   try{const r=await window.api.existenFacturas(rels);let cambio=false;for(const k of rels){const v=r[k]===false;if(!!faltanArchivos[k]!==v){faltanArchivos[k]=v;cambio=true}}if(cambio)render()}catch(e){}
@@ -515,7 +520,7 @@ $('#fDoc').addEventListener('input',docCheck);
 const TABS=['alquileres','resumen','ipc','calculo','ajustes'];
 const hayModal=()=>[...document.querySelectorAll('.modal')].some(m=>!m.hidden);
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'){if(hayModal())close();else if(detalleId&&!$('#panel-alquileres').hidden){detalleId=null;render();window.scrollTo(0,0)}return}
+  if(e.key==='Escape'){if(hayModal())close();else if(detalleId&&!$('#panel-alquileres').hidden)volverResumen();return}
   if((e.key==='ArrowDown'||e.key==='ArrowUp')&&detalleId&&!hayModal()&&!e.target.closest('input,textarea,select')&&!$('#panel-alquileres').hidden){
     const ids=[...document.querySelectorAll('#mdList .mditem[data-id],#mdFin[open] .mditem[data-id]')].map(b=>b.dataset.id),i=ids.indexOf(detalleId);
     const j=i<0?0:i+(e.key==='ArrowDown'?1:-1);if(ids.length&&j>=0&&j<ids.length){e.preventDefault();const keep=detTab;abrirDetalle(ids[j]);detTab=keep;render();const b=document.querySelector(`.mditem[data-id="${CSS.escape(ids[j])}"]`);if(b)b.scrollIntoView({block:'nearest'})}
@@ -525,7 +530,7 @@ document.addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();
   if(k==='n'){e.preventDefault();openForm(null)}
   else if(k==='f'){e.preventDefault();if(detalleId&&window.innerWidth<=1000){detalleId=null;render()}showTab('alquileres');const q=$('#q');if(!$('#listbar').hidden){q.focus();q.select()}}
-  else if(/^[1-5]$/.test(k)){e.preventDefault();const t=TABS[+k-1];if(t==='alquileres'&&detalleId){detalleId=null;render()}showTab(t);window.scrollTo(0,0)}
+  else if(/^[1-5]$/.test(k)){e.preventDefault();const t=TABS[+k-1];if(t==='alquileres'&&detalleId&&!$('#panel-alquileres').hidden){volverResumen();return}showTab(t);if(!anchoCompleto())window.scrollTo(0,0)}
 });
 // ---- Menú del clic derecho ----
 async function subirFactura(tid,ym){
@@ -594,7 +599,7 @@ document.addEventListener('click',async e=>{
   else if(a==='rescindir'&&t)abrirResc(t);
   else if(a==='desrescindir'&&t)desrescindir(t);
   else if(a==='desrenovar'&&t)desrenovar(t);
-  else if(a==='volver'){detalleId=null;render();window.scrollTo(0,0)}
+  else if(a==='volver')volverResumen();
   else if(a==='txtfac'&&t)copiarTextoFactura(t,NOW);
   else if(a==='copy'&&t){const txt=aviso(t,calcT(t,index(official,state.ipcManual),NOW));try{await navigator.clipboard.writeText(txt);toast('Aviso copiado: pegalo en WhatsApp o en un mail')}catch(err){toast(txt)}}
 });
@@ -778,7 +783,7 @@ function showTab(t){
   if(t==='resumen')renderResumen(index(official,state.ipcManual));if(t==='ipc')requestAnimationFrame(()=>dibujarIpc(index(official,state.ipcManual)));
   try{localStorage.setItem('alq-tab',t)}catch(e){}
 }
-for(const b of document.querySelectorAll('[data-tab]'))b.addEventListener('click',()=>{if(b.dataset.tab==='alquileres'&&detalleId){detalleId=null;render()}showTab(b.dataset.tab);window.scrollTo(0,0)});
+for(const b of document.querySelectorAll('[data-tab]'))b.addEventListener('click',()=>{const t=b.dataset.tab,ya=!document.getElementById('panel-'+t).hidden;if(t==='alquileres'&&detalleId&&ya){volverResumen();return}showTab(t);if(!anchoCompleto())window.scrollTo(0,0)});
 let tab0='alquileres';try{tab0=localStorage.getItem('alq-tab')||tab0}catch(e){}
 showTab(tab0);
 // Tema (oscuro por defecto)

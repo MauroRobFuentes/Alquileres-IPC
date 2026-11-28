@@ -106,6 +106,20 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .dot.ok{background:var(--ok)}.dot.bad{background:var(--red)}.dot.warn{background:var(--amb)}.dot.acc{background:var(--blue)}.dot.neu{background:var(--mut)}
 .mdfin{margin-top:10px}.mdfin>summary{font-size:14px;color:var(--mut);padding:6px 12px;cursor:pointer}
 .mdmain{min-width:0}
+/* Pantalla ancha: encabezado y pestañas fijos; cada panel se desplaza por separado */
+@media(min-width:1001px){
+  html,body{height:100%}
+  body{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
+  body>header.top,body>nav.tabs{flex:none}
+  .tabs{position:static}
+  main{flex:1;min-height:0;position:relative}
+  main>.panel{height:100%;overflow-y:auto;scrollbar-gutter:stable}
+  main>#panel-alquileres{overflow:hidden}
+  .md{height:100%}
+  .mdside{position:static;height:100%;overflow-y:auto}
+  .mdmain{height:100%;overflow-y:auto;scrollbar-gutter:stable}
+  .ajmenu{top:16px}
+}
 @media(min-width:1001px){#vistaDetalle .back{display:none}}
 @media(max-width:1000px){.md{grid-template-columns:1fr}.mdside{display:none}}
 kbd{font:inherit;font-size:13px;padding:1px 6px;border:1px solid var(--rule);border-bottom-width:2px;border-radius:5px;background:var(--panel)}.atajos dt{white-space:nowrap}
