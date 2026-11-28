@@ -6,7 +6,7 @@ const MES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','se
 const mi=s=>{const r=/^(\d{4})-(\d{1,2})/.exec(String(s||''));return r&&+r[2]>=1&&+r[2]<=12?(+r[1])*12+(+r[2]-1):null};
 const ms=m=>`${Math.floor(m/12)}-${String(m%12+1).padStart(2,'0')}`;
 const mn=m=>`${MES[m%12]} ${Math.floor(m/12)}`;
-const mns=m=>`${MES[m%12].slice(0,3)} ${String(Math.floor(m/12)).slice(2)}`;
+const mns=m=>`${MES[m%12].slice(0,3)} ${Math.floor(m/12)}`;
 function series(d){const o={},s=mi(d&&d.start);if(s==null||!Array.isArray(d.v))return o;d.v.forEach((x,i)=>{const n=Number(x);if(isFinite(n)&&n>0)o[s+i]=n});return o}
 function index(official,manual){
   const v={...official},man=new Set();let last=Math.max(...Object.keys(v).map(Number));
@@ -752,7 +752,7 @@ function dibujarBarras(svg,datos,o){
 }
 let datosIpc=[];
 const svgIpc=document.getElementById('ipcChart');
-function dibujarIpc(I){datosIpc=[];for(let m=I.last-23;m<=I.last;m++)if(I.v[m]&&I.v[m-1])datosIpc.push({l:mns(m).replace(' ',"'").replace(/^(\w)/,x=>x.toUpperCase()),t:mn(m),b:(I.v[m]/I.v[m-1]-1)*100,hi:m===I.last});
+function dibujarIpc(I){datosIpc=[];for(let m=I.last-23;m<=I.last;m++)if(I.v[m]&&I.v[m-1])datosIpc.push({l:`${MES[m%12].slice(0,3)}'${String(Math.floor(m/12)).slice(2)}`.replace(/^(\w)/,x=>x.toUpperCase()),t:mn(m),b:(I.v[m]/I.v[m-1]-1)*100,hi:m===I.last});
   dibujarBarras(svgIpc,datosIpc,{lw:56,ml:44,fy:v=>v.toLocaleString('es-AR',{maximumFractionDigits:1})+' %',fv:v=>v.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2})+' %'});}
 const roIpc=new ResizeObserver(()=>dibujarBarras(svgIpc,datosIpc,{lw:56,ml:44,fy:v=>v.toLocaleString('es-AR',{maximumFractionDigits:1})+' %',fv:v=>v.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2})+' %'}));roIpc.observe(svgIpc);
 // ---- Resumen de ingresos ----
