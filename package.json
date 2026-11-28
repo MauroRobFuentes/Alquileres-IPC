@@ -1,14 +1,14 @@
 {
   "name": "alquileres-ipc",
   "productName": "Alquileres IPC",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "description": "Gestión de alquileres con actualización por IPC (INDEC)",
   "main": "main.js",
   "author": "Mauro Fuentes",
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
-    "build:vendor": "esbuild vendor-src/mail.js --bundle --platform=node --target=node20 --format=cjs --minify --legal-comments=eof --outfile=vendor/mail.js",
+    "build:vendor": "esbuild vendor-src/mail.js --bundle --platform=node --target=node20 --format=cjs --minify --legal-comments=eof --outfile=vendor/mail.js && esbuild vendor-src/updater.js --bundle --platform=node --target=node20 --format=cjs --minify --legal-comments=eof --external:electron --outfile=vendor/updater.js",
     "build:win": "electron-packager . \"Alquileres IPC\" --platform=win32 --arch=x64 --out=dist --overwrite --icon=assets/icono.ico --ignore=^/dist --ignore=^/vendor-src --ignore=^/README.md",
     "dist:win": "electron-builder --win --x64 --publish never"
   },
@@ -16,6 +16,7 @@
     "@electron/packager": "20.3.1",
     "electron": "45.3.1",
     "electron-builder": "26.18.0",
+    "electron-updater": "6.8.12",
     "esbuild": "0.28.2",
     "fflate": "0.8.2",
     "nodemailer": "10.5.0"
@@ -63,6 +64,13 @@
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false,
       "artifactName": "Alquileres-IPC-instalador-${version}.${ext}"
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "MauroRobFuentes",
+        "repo": "Alquileres-IPC"
+      }
+    ]
   }
 }

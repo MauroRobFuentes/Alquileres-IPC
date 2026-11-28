@@ -487,6 +487,73 @@ function createWindow(visible) {
   win.webContents.on('will-navigate', (ev, url) => { if (!url.startsWith('file://')) { ev.preventDefault(); if (/^https:\/\//.test(url)) shell.openExternal(url); } });
 }
 
+// ---- Actualizaciones automáticas (desde las versiones publicadas en GitHub) ----
+// Revisa al iniciar y cada 6 horas; si hay una versión nueva la baja en segundo plano y avisa.
+// Se instala solo cuando el usuario toca "Actualizar ahora". Los datos no se tocan (están en otra carpeta).
+const REPO = { owner: 'MauroRobFuentes', repo: 'Alquileres-IPC' };
+const PAGINA_VERSIONES = `https://github.com/${REPO.owner}/${REPO.repo}/releases/latest`;
+let upd = { estado: 'nada', version: null, notas: '', progreso: 0, error: '', auto: false, ultima: null };
+let updater = null;
+// Solo la versión instalada con el instalador se puede actualizar sola; la portable (.zip) solo avisa.
+function instalada() {
+  if (!app.isPackaged || process.platform !== 'win32') return false;
+  try { return fs.readdirSync(path.dirname(process.execPath)).some(f => /^Uninstall .*\.exe$/i.test(f)); } catch { return false; }
+}
+function textoNotas(n) {
+  const t = Array.isArray(n) ? n.map(x => x && x.note || '').join('\n') : String(n || '');
+  return t.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|li|h\d)>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\n{3,}/g, '\n\n').trim().slice(0, 1500);
+}
+function enviarUpd(cambios) {
+  upd = { ...upd, ...cambios };
+  if (win && !win.isDestroyed()) win.webContents.send('upd-estado', upd);
+}
+function avisarVersion(v, cuerpo) {
+  if (config.updAvisada === v || !Notification.isSupported()) return;
+  config.updAvisada = v; writeJSONAtomic(CONFIG(), config);
+  const n = new Notification({ title: `Nueva versión ${v} de Alquileres IPC`, body: cuerpo, icon: ICON });
+  n.on('click', () => { mostrar(); if (win) win.webContents.send('upd-mostrar'); });
+  n.show();
+}
+function iniciarActualizador() {
+  if (updater || !app.isPackaged) return;
+  try { updater = require('./vendor/updater.js').autoUpdater; } catch { return; }
+  upd.auto = instalada();
+  updater.logger = null;
+  updater.autoDownload = upd.auto;
+  updater.autoInstallOnAppQuit = false;
+  updater.allowPrerelease = false;
+  updater.setFeedURL({ provider: 'github', owner: REPO.owner, repo: REPO.repo });
+  updater.on('checking-for-update', () => enviarUpd({ estado: 'buscando', error: '' }));
+  updater.on('update-not-available', () => enviarUpd({ estado: 'aldia', ultima: Date.now() }));
+  updater.on('update-available', (i) => {
+    enviarUpd({ estado: upd.auto ? 'descargando' : 'disponible', version: i.version, notas: textoNotas(i.releaseNotes), progreso: 0, ultima: Date.now() });
+    if (!upd.auto) avisarVersion(i.version, 'Tocá para ver cómo descargarla.');
+  });
+  updater.on('download-progress', (p) => enviarUpd({ estado: 'descargando', progreso: Math.round(p.percent || 0) }));
+  updater.on('update-downloaded', (i) => {
+    enviarUpd({ estado: 'lista', version: i.version, progreso: 100 });
+    avisarVersion(i.version, 'Ya está descargada. Tocá para abrir la app y actualizar con un clic.');
+  });
+  updater.on('error', (e) => enviarUpd({ estado: upd.estado === 'lista' ? 'lista' : 'error', error: String(e && e.message || e).split('\n')[0].slice(0, 200), ultima: Date.now() }));
+  const revisar = () => { if (upd.estado !== 'descargando' && upd.estado !== 'lista') updater.checkForUpdates().catch(() => {}); };
+  setTimeout(revisar, 30 * 1000);
+  setInterval(revisar, 6 * 60 * 60 * 1000);
+}
+const VERSION = (() => { try { return require(path.join(__dirname, 'package.json')).version; } catch { return app.getVersion(); } })();
+ipcMain.handle('upd:estado', () => ({ ...upd, actual: VERSION, pagina: PAGINA_VERSIONES, disponibleSistema: !!updater }));
+ipcMain.handle('upd:buscar', async () => {
+  if (!updater) return { ok: false, error: app.isPackaged ? 'El actualizador no está disponible.' : 'Las actualizaciones solo funcionan en la versión instalada.' };
+  if (upd.estado === 'descargando' || upd.estado === 'lista') return { ok: true };
+  try { await updater.checkForUpdates(); return { ok: true }; } catch (e) { return { ok: false, error: String(e && e.message || e).split('\n')[0] }; }
+});
+ipcMain.handle('upd:instalar', () => {
+  if (!updater || upd.estado !== 'lista') return false;
+  saliendo = true;
+  // Instalación silenciosa y vuelve a abrir la app al terminar.
+  setImmediate(() => updater.quitAndInstall(true, true));
+  return true;
+});
+
 Menu.setApplicationMenu(Menu.buildFromTemplate([
   { label: 'Archivo', submenu: [{ role: 'reload', label: 'Recargar' }, { type: 'separator' }, { label: 'Salir', accelerator: 'CmdOrCtrl+Q', click: () => { saliendo = true; app.quit(); } }] },
   { label: 'Ver', submenu: [{ role: 'zoomIn', label: 'Agrandar' }, { role: 'zoomOut', label: 'Achicar' }, { role: 'resetZoom', label: 'Tamaño normal' }, { type: 'separator' }, { role: 'togglefullscreen', label: 'Pantalla completa' }] },
@@ -503,6 +570,7 @@ else {
     aplicarInicioWindows(); accesoMenuInicio(); crearTray(); copiaDiaria();
     createWindow(!(ocultaAlIniciar && config.segundoPlano));
     setTimeout(revisarCopiaMensual, 60 * 1000); setInterval(revisarCopiaMensual, 60 * 60 * 1000);
+    iniciarActualizador();
   });
   app.on('window-all-closed', () => { if (!config.segundoPlano || saliendo) app.quit(); });
 }

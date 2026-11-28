@@ -38,6 +38,8 @@ El armado también se puede lanzar a mano desde la pestaña **Actions › Armar 
 
 Para publicar una versión nueva: cambiar `version` en `package.json` y hacer commit; después, en GitHub, **Releases › Draft a new release**, escribir la etiqueta (por ejemplo `v1.3.1`), tocar **Publish release** y esperar unos 10 minutos a que el armado adjunte el instalador y el zip.
 
+**Actualización automática:** la versión instalada revisa estas Releases al abrirse y cada 6 horas. Si encuentra una más nueva (según `latest.yml`, que el armado adjunta), la descarga en segundo plano y muestra "Actualizar ahora". La etiqueta tiene que coincidir con la versión de `package.json` (`v1.4.0` ↔ `1.4.0`). La versión portable (.zip) solo avisa y lleva a la página de descarga. El repositorio tiene que ser público para que la app pueda ver las versiones.
+
 ### Pasar de la carpeta del Escritorio al programa instalado
 
 Los datos están en `%APPDATA%\Alquileres IPC` y los usan las dos versiones, así que no se pierde nada:

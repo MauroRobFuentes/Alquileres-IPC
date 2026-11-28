@@ -860,6 +860,41 @@ $('#btnProbarAviso').addEventListener('click',async()=>{if(!api||!api.aviso)retu
 $('#btnEscritorio').addEventListener('click',async()=>{if(!api||!api.accesoEscritorio)return;const r=await api.accesoEscritorio();toast(r&&r.ok?'Acceso directo creado en el Escritorio':'No se pudo crear el acceso directo'+(r&&r.error?': '+r.error:''))});
 if(api&&api.onAbrirInquilino)api.onAbrirInquilino(tid=>{if(state.inquilinos.some(t=>t.id===tid))abrirDetalle(tid)});
 if(api&&api.onBuscarIpc)api.onBuscarIpc(()=>buscarIpc(true));
+
+/* ---- Versión y actualizaciones ---- */
+let upd=null,updManual=false;
+function fechaHora(ms){const d=new Date(ms);return d.toLocaleDateString('es-AR',{day:'numeric',month:'long'})+' a las '+d.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})}
+function pintarUpd(){
+  const u=upd||{};const bar=$('#updBar');
+  if(u.actual){$('#verTop').textContent='v'+u.actual;$('#verAj').textContent=u.actual}
+  const v=esc(u.version||'');
+  if(u.estado==='lista'){bar.hidden=false;bar.innerHTML=`<span><b>Nueva versión ${v} lista para instalar.</b> La app se cierra un momento y vuelve a abrirse sola.</span><span class="sp"></span>${u.notas?'<button type="button" class="lnk" data-upd="notas">Qué cambió</button>':''}<button type="button" class="pri" data-upd="instalar">Actualizar ahora</button>`}
+  else if(u.estado==='disponible'){bar.hidden=false;bar.innerHTML=`<span><b>Nueva versión ${v} disponible.</b> Esta copia es la portable: bajala desde la página de versiones.</span><span class="sp"></span><button type="button" class="pri" data-upd="pagina">Descargar</button>`}
+  else{bar.hidden=true;bar.innerHTML=''}
+  const L=$('#updLinea');const base='Tus datos no se tocan al actualizar.';
+  L.style.color='';
+  if(u.estado==='buscando')L.textContent='Buscando versiones nuevas…';
+  else if(u.estado==='descargando')L.textContent=`Descargando la versión ${u.version} (${u.progreso||0} %). Cuando termine te aviso.`;
+  else if(u.estado==='lista')L.textContent=`La versión ${u.version} ya está descargada: tocá "Actualizar ahora" arriba. `+base;
+  else if(u.estado==='disponible')L.textContent=`Hay una versión nueva (${u.version}). `+base;
+  else if(u.estado==='aldia')L.textContent=`Tenés la última versión${u.ultima?` (revisado el ${fechaHora(u.ultima)})`:''}. La app vuelve a revisar sola cada 6 horas.`;
+  else if(u.estado==='error'){L.textContent=updManual?'No se pudo revisar si hay versiones nuevas. Revisá la conexión a internet y probá más tarde.':'La app revisa sola si hay una versión nueva al abrirse y cada 6 horas. '+base;if(updManual)L.style.color='var(--amb)'}
+  else L.textContent=u.disponibleSistema===false?'Las actualizaciones automáticas funcionan en la versión instalada.':'La app revisa sola si hay una versión nueva al abrirse y cada 6 horas. '+base;
+  $('#btnUpdBuscar').disabled=u.estado==='buscando'||u.estado==='descargando';
+  const na=$('#updNotasAj');if(u.notas&&(u.estado==='lista'||u.estado==='disponible'||u.estado==='descargando')){na.hidden=false;na.innerHTML=`<b>Qué cambió en la ${v}:</b><p class="updnotas mut">${esc(u.notas)}</p>`}else{na.hidden=true;na.innerHTML=''}
+}
+async function cargarUpd(){if(!api||!api.updEstado)return;try{upd=await api.updEstado()}catch{upd=null}pintarUpd()}
+if(api&&api.onUpdEstado)api.onUpdEstado(u=>{upd={...(upd||{}),...u};pintarUpd()});
+if(api&&api.onUpdMostrar)api.onUpdMostrar(()=>{if(upd&&upd.estado==='lista')$('#updBar').scrollIntoView({block:'nearest'});else{showTab('ajustes');showSub('general')}});
+document.addEventListener('click',async ev=>{
+  const b=ev.target.closest('[data-upd]');if(!b)return;const a=b.dataset.upd;
+  if(a==='instalar'){b.disabled=true;b.textContent='Actualizando…';const ok=await api.updInstalar();if(!ok){b.disabled=false;b.textContent='Actualizar ahora'}}
+  else if(a==='pagina')api.abrirLink(upd&&upd.pagina);
+  else if(a==='notas'){showTab('ajustes');showSub('general');$('#updNotasAj').scrollIntoView({block:'center'})}
+});
+$('#btnUpdBuscar').addEventListener('click',async()=>{updManual=true;if(!api||!api.updBuscar)return;upd={...(upd||{}),estado:'buscando'};pintarUpd();const r=await api.updBuscar();if(!r.ok){upd={...upd,estado:'error'};pintarUpd()}});
+$('#btnUpdPagina').addEventListener('click',()=>api&&api.abrirLink(upd&&upd.pagina||'https://github.com/MauroRobFuentes/Alquileres-IPC/releases'));
+cargarUpd();
 // Revisión periódica: cada 3 horas busca IPC y revisa avisos; si cambia el mes, recalcula.
 setInterval(()=>{const d=new Date(),n=d.getFullYear()*12+d.getMonth();if(n!==NOW)NOW=n;buscarIpc(false)},3*3600*1000);
 (async()=>{

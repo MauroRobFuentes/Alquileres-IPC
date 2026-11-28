@@ -227,14 +227,20 @@ pre,.scroll{overflow-x:auto}
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .tools button{font-size:14px;min-height:40px;padding:0 14px}
 #ipcLine button{margin-left:8px}
+.ver{font-size:13px;font-weight:400;color:var(--mut);margin-left:10px;letter-spacing:.02em;vertical-align:middle}
+.updbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:14px;padding:10px 14px;border-radius:8px;background:var(--blue-bg);color:var(--blue);font-size:15px}
+.updbar b{font-weight:600}.updbar .sp{flex:1}.updbar button{min-height:38px;font-size:14px}
+.updbar .lnk{background:none;border:0;color:inherit;text-decoration:underline;padding:0 4px;min-height:0}
+.updnotas{white-space:pre-line;margin:8px 0 0;max-height:220px;overflow:auto}
 </style>
 </head>
 <body>
 <header class="band top"><div class="wrap">
   <div class="tophead">
-    <div><h1>Alquileres e IPC</h1><p id="ipcLine" class="mut">Cargando IPC…</p><p id="ipcStatus" class="sm" style="color:var(--amb)" hidden></p></div>
+    <div><h1>Alquileres e IPC<span class="ver" id="verTop"></span></h1><p id="ipcLine" class="mut">Cargando IPC…</p><p id="ipcStatus" class="sm" style="color:var(--amb)" hidden></p></div>
     <div class="hbtns"><button id="btnIpc" type="button">Buscar IPC</button><button class="pri" id="btnAdd" type="button" title="Agregar inquilino (Ctrl+N)">Agregar inquilino</button></div>
   </div>
+  <div class="updbar" id="updBar" role="status" hidden></div>
 </div></header>
 
 <nav class="tabs" role="tablist" aria-label="Secciones">
@@ -346,6 +352,11 @@ pre,.scroll{overflow-x:auto}
       <label class="chk"><input type="checkbox" id="cfgIni"> Abrir al iniciar Windows (en segundo plano)</label>
     </div>
     <div class="tools"><button type="button" id="btnEscritorio">Crear acceso directo en el Escritorio</button></div>
+    <h2 style="margin-top:32px">Versión y actualizaciones</h2>
+    <p>Versión instalada: <b id="verAj">—</b></p>
+    <p class="sm mut" id="updLinea">La app revisa sola si hay una versión nueva al abrirse y cada 6 horas. Tus datos no se tocan al actualizar.</p>
+    <div class="tools"><button type="button" id="btnUpdBuscar">Buscar actualizaciones</button><button type="button" id="btnUpdPagina">Ver todas las versiones</button></div>
+    <div class="sm" id="updNotasAj" style="margin-top:14px" hidden></div>
     <h2 style="margin-top:32px">Atajos de teclado</h2>
     <dl class="ficha atajos"><dt><kbd>Ctrl</kbd> + <kbd>N</kbd></dt><dd>Agregar inquilino</dd><dt><kbd>Ctrl</kbd> + <kbd>F</kbd></dt><dd>Buscar inquilino</dd><dt><kbd>Ctrl</kbd> + <kbd>1</kbd> a <kbd>5</kbd></dt><dd>Ir a Alquileres, Resumen, IPC, Cómo se calcula o Ajustes</dd><dt><kbd>Esc</kbd></dt><dd>Cerrar una ventana o volver a la lista de inquilinos</dd><dt>Clic derecho</dt><dd>Sobre un inquilino o un mes: registrar cobro, subir factura o copiar el texto de la factura</dd></dl>
     </div>

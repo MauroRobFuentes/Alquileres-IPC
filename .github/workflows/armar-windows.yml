@@ -1,4 +1,5 @@
 # Arma el programa para Windows (instalador + versión portable) con el ícono propio.
+# También sube latest.yml, que es lo que lee la app para saber si hay una versión nueva y actualizarse sola.
 # Se ejecuta al publicar una versión en Releases (o al subir una etiqueta v*), o a mano desde la pestaña Actions.
 name: Armar programa para Windows
 
@@ -39,6 +40,8 @@ jobs:
           name: alquileres-ipc-windows
           path: |
             dist/*.exe
+            dist/*.exe.blockmap
+            dist/latest.yml
             dist/*.zip
           retention-days: 30
 
@@ -47,7 +50,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" dist/*.exe dist/*.zip --clobber
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/*.exe dist/*.exe.blockmap dist/latest.yml dist/*.zip --clobber
 
       - name: Publicar la versión (etiqueta subida sin Release)
         if: github.event_name == 'push'
@@ -57,9 +60,9 @@ jobs:
         run: |
           # Si la versión ya existe (creada desde Releases), solo se adjuntan los archivos.
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" dist/*.exe dist/*.zip --clobber
+            gh release upload "$GITHUB_REF_NAME" dist/*.exe dist/*.exe.blockmap dist/latest.yml dist/*.zip --clobber
             exit 0
           fi
-          gh release create "$GITHUB_REF_NAME" dist/*.exe dist/*.zip \
+          gh release create "$GITHUB_REF_NAME" dist/*.exe dist/*.exe.blockmap dist/latest.yml dist/*.zip \
             --title "Alquileres IPC $GITHUB_REF_NAME" \
             --notes "Instalador y versión portable para Windows. Los datos (inquilinos, cobros, facturas) no se tocan: quedan en %APPDATA%\\Alquileres IPC."

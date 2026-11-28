@@ -38,4 +38,9 @@ contextBridge.exposeInMainWorld('api', {
   abrirCopias: () => ipcRenderer.invoke('copias:abrir'),
   menuContextual: (items) => ipcRenderer.invoke('menu:contextual', items),
   abrirLink: (url) => ipcRenderer.invoke('link:abrir', url),
+  updEstado: () => ipcRenderer.invoke('upd:estado'),
+  updBuscar: () => ipcRenderer.invoke('upd:buscar'),
+  updInstalar: () => ipcRenderer.invoke('upd:instalar'),
+  onUpdEstado: (cb) => ipcRenderer.on('upd-estado', (_e, u) => cb(u)),
+  onUpdMostrar: (cb) => ipcRenderer.on('upd-mostrar', () => cb()),
 });
