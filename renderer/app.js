@@ -142,7 +142,7 @@ function render(){
   ev.sort((x,y)=>x.orden-y.orden||x.m-y.m||String(x.t.nombre).localeCompare(String(y.t.nombre),'es'));
   const vis=verTodosProx?ev:ev.slice(0,6);
   $('#prox').innerHTML=ev.length?vis.map(e=>{const c=e.c;
-    if(e.k==='p')return filaH(e.t,`<small>${mns(c.pend.mes)} · esperando el IPC de ${MES[c.pend.falta%12]}</small>`,c.pend.proy?`≈ ${ars(c.pend.proy.montoEst)}`:'');
+    if(e.k==='p')return filaH(e.t,`<small>${mns(c.pend.mes)} · <span class="ac">esperando el IPC de ${MES[c.pend.falta%12]}</span></small>`,c.pend.proy?`≈ ${ars(c.pend.proy.montoEst)}`:'');
     if(e.k==='r')return filaH(e.t,`<small>renueva en ${mns(c.renov.m0)}</small>`,ars(c.renov.steps[0].monto));
     if(e.k==='c')return filaH(e.t,`<small>${mns(e.m)} · ${enCuanto(e.m)} · <span class="ac">confirmado</span></small>`,`${ars(c.next.exacto.monto)}<small>+${pc(c.next.exacto.r)}</small>`);
     return filaH(e.t,`<small>${mns(e.m)} · ${enCuanto(e.m)}</small>`,`≈ ${ars(c.next.proy.montoEst)}<small>+${pc(c.next.proy.est)}</small>`);
@@ -504,7 +504,7 @@ function estadoCorto(t,c){
   if(c.end!=null&&c.end<=NOW)return {k:'neu',txt:c.resc!=null?'rescindido':'finalizado'};
   const d=deuda(t,c);
   if(d.total>0){const n=d.meses.filter(m=>m!=='resc');return {k:'bad',txt:d.meses.length===1?(n.length?'debe '+MES[n[0]%12].slice(0,3):'debe mes extra'):`debe ${d.meses.length} meses`}}
-  if(c.pend)return {k:'neu',txt:'esperando IPC'};
+  if(c.pend)return {k:'acc',txt:'esperando IPC'};
   const ms_=mesesFacturables(c),f=state.facturas[t.id]||{},fal=ms_.filter(m=>!f[ms(m)]).length;
   if(fal)return {k:'warn',txt:fal===1?'falta 1 factura':`faltan ${fal} facturas`};
   if(c.next&&c.next.mes-NOW<=1)return {k:'acc',txt:'aumenta '+fechaCorta(c.next.mes)};
@@ -521,7 +521,7 @@ function cifrasInq(t,c,dd){
     out.push(box('Saldo pendiente',ars(dd.total),dd.meses.length===1?(nums.length?'debe '+mns(nums[0]):'debe el mes extra'):`${dd.meses.length} meses · desde ${mns(desde)}`,'var(--red)'))}
   else out.push(box('Saldo pendiente','$ 0',mesesFacturables(c).length?'cobros al día':'sin meses a cobrar','',mesesFacturables(c).length?'var(--ok)':''));
   if(c.end!=null&&c.end<=NOW)out.push(box('Próximo aumento','—','contrato terminado'));
-  else if(c.pend)out.push(box('Próximo aumento',c.pend.proy?'≈ '+ars(c.pend.proy.montoEst):'Pendiente',`${mns(c.pend.mes)} · esperando el IPC de ${MES[c.pend.falta%12]}`));
+  else if(c.pend)out.push(box('Próximo aumento',c.pend.proy?'≈ '+ars(c.pend.proy.montoEst):'Pendiente',`${mns(c.pend.mes)} · esperando el IPC de ${MES[c.pend.falta%12]}`,'','var(--blue)'));
   else if(c.next&&c.next.exacto)out.push(box('Próximo aumento',ars(c.next.exacto.monto),`${mns(c.next.mes)} · +${pc(c.next.exacto.r)} · confirmado`,'','var(--blue)'));
   else if(c.next)out.push(box('Próximo aumento','≈ '+ars(c.next.proy.montoEst),`${mns(c.next.mes)} · +${pc(c.next.proy.est)} estimado`));
   else out.push(box('Próximo aumento','—','no hay más dentro del contrato'));
@@ -542,7 +542,7 @@ function chipsHtml(t,c){
   else if(c.futuro)out.push(ch('neu',`Empieza ${mns(c.m0)}`));
   else if(c.end!=null&&c.end<=NOW)out.push(ch('neu',c.resc!=null?`Rescindido · último mes ${mns(c.resc)}`:`Finalizado · último mes ${mns(c.end-1)}`));
   else if(c.resc!=null)out.push(ch('bad',`Rescindido · deja el local tras ${mns(c.resc)} · extra ${montoMes(c,c.resc).est?'≈ ':''}${ars(extraResc(c))}`));
-  else if(c.pend)out.push(ch('neu',`Aumento ${mns(c.pend.mes)}: esperando IPC de ${MES[c.pend.falta%12]}`));
+  else if(c.pend)out.push(ch('acc',`Aumento ${mns(c.pend.mes)}: esperando IPC de ${MES[c.pend.falta%12]}`));
   else if(c.next&&c.next.exacto)out.push(ch('acc',`${fechaCorta(c.next.mes)}: ${ars(c.next.exacto.monto)} confirmado`));
   else if(c.next)out.push(ch('neu',`${fechaCorta(c.next.mes)}: ≈ ${ars(c.next.proy.montoEst)}`));
   if(c.renov)out.push(ch('acc',`Renueva ${mns(c.renov.m0)}: ${ars(c.renov.steps[0].monto)}`));
