@@ -121,6 +121,7 @@ function render(){
       tareas.push({o:1,t,html:`<span class="wa">${uno?`Falta la factura de ${mn(sinFac[0])}`:`Faltan ${sinFac.length} facturas`}</span>`,btn:uno?`<button type="button" class="sub" data-act="hfac" data-id="${id}" data-ym="${ms(sinFac[0])}">Subir factura</button>`:`<button type="button" class="sub" data-act="ver" data-id="${id}">Ver meses</button>`})}
     if(!fin&&puedeRenovar(t,c)&&c.end-NOW<=3)tareas.push({o:2,t,html:`<span class="wa">El contrato termina: último mes ${mn(c.end-1)}</span>`,btn:`<button type="button" class="sub" data-act="renovar" data-id="${id}">Renovar</button>`});
   }
+  $('#tareasN').textContent=tareas.length?String(tareas.length):'';
   tareas.sort((a,b)=>a.o-b.o||String(a.t.nombre).localeCompare(String(b.t.nombre),'es'));
   const filaH=(t,centro,der)=>`<div class="hrow"><button type="button" class="hname" data-act="ver" data-id="${esc(t.id)}">${esc(t.nombre)}</button><div class="hdet">${centro}</div><div class="hder">${der}</div></div>`;
   $('#tareas').innerHTML=(tareas.length?tareas.map(x=>filaH(x.t,x.html,x.btn)).join(''):(C.length?'<p class="ok hvacio">Nada pendiente: cobros y facturas al día.</p>':''))
@@ -141,6 +142,7 @@ function render(){
     if(e.k==='c')return filaH(e.t,`<small>${mns(e.m)} · ${enCuanto(e.m)} · <span class="ac">confirmado</span></small>`,`${ars(c.next.exacto.monto)}<small>+${pc(c.next.exacto.r)}</small>`);
     return filaH(e.t,`<small>${mns(e.m)} · ${enCuanto(e.m)}</small>`,`≈ ${ars(c.next.proy.montoEst)}<small>+${pc(c.next.proy.est)}</small>`);
   }).join(''):`<p class="mut hvacio">No hay aumentos próximos.</p>`;
+  $('#proxN').textContent=ev.length?String(ev.length):'';
   $('#btnProx').hidden=ev.length<=6;$('#btnProx').textContent=verTodosProx?'Ver menos':`Ver los ${ev.length}`;
   $('#homeCols').hidden=!C.length;$('#listSec').classList.toggle('solo-angosto',C.length>0);
   // lista
