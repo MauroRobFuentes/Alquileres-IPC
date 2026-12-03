@@ -112,14 +112,17 @@ function render(){
   const tareas=[];let porVencer=0;
   for(const {t,c} of C){
     const id=esc(t.id),d=deuda(t,c),co=state.cobros[t.id]||{},fa=state.facturas[t.id]||{},fin=c.end!=null&&c.end<=NOW;
+    const partes=[];let btn='';
     if(d.total>0){const nums=d.meses.filter(m=>m!=='resc'),uno=d.meses.length===1;
       const txt=uno?(nums.length?`Debe ${mn(nums[0])}`:'Debe el mes extra por rescisión'):`Debe ${d.meses.length} meses, desde ${mns(Math.min(...nums))}`;
-      tareas.push({o:0,t,html:`<span class="no">${txt}</span><small>${ars(d.total)}</small>`,btn:uno?`<button type="button" class="sub" data-act="hcob" data-id="${id}" data-ym="${nums.length?ms(nums[0]):'resc'}">Registrar cobro</button>`:`<button type="button" class="sub" data-act="ver" data-id="${id}">Ver meses</button>`})}
+      partes.push(`<span class="no">${txt}</span> <small>${ars(d.total)}</small>`);btn=uno?`<button type="button" class="sub" data-act="hcob" data-id="${id}" data-ym="${nums.length?ms(nums[0]):'resc'}">Registrar cobro</button>`:`<button type="button" class="sub" data-act="ver" data-id="${id}">Ver meses</button>`}
     if(!fin&&c.activo&&mesesFacturables(c).includes(NOW)&&!co[ms(NOW)]&&new Date().getDate()<state.prefs.avisos.diaVenc)porVencer++;
     const sinFac=mesesFacturables(c).filter(m=>!fa[ms(m)]);
     if(sinFac.length){const uno=sinFac.length===1;
-      tareas.push({o:1,t,html:`<span class="wa">${uno?`Falta la factura de ${mn(sinFac[0])}`:`Faltan ${sinFac.length} facturas`}</span>`,btn:uno?`<button type="button" class="sub" data-act="hfac" data-id="${id}" data-ym="${ms(sinFac[0])}">Subir factura</button>`:`<button type="button" class="sub" data-act="ver" data-id="${id}">Ver meses</button>`})}
-    if(!fin&&puedeRenovar(t,c)&&c.end-NOW<=3)tareas.push({o:2,t,html:`<span class="wa">El contrato termina: último mes ${mn(c.end-1)}</span>`,btn:`<button type="button" class="sub" data-act="renovar" data-id="${id}">Renovar</button>`});
+      partes.push(`<span class="wa">${uno?`${partes.length?'falta':'Falta'} la factura de ${mn(sinFac[0])}`:`${partes.length?'faltan':'Faltan'} ${sinFac.length} facturas`}</span>`);
+      if(!btn)btn=uno?`<button type="button" class="sub" data-act="hfac" data-id="${id}" data-ym="${ms(sinFac[0])}">Subir factura</button>`:`<button type="button" class="sub" data-act="ver" data-id="${id}">Ver meses</button>`}
+    if(!fin&&puedeRenovar(t,c)&&c.end-NOW<=3){partes.push(`<span class="wa">${partes.length?'el':'El'} contrato termina: último mes ${mn(c.end-1)}</span>`);if(!btn)btn=`<button type="button" class="sub" data-act="renovar" data-id="${id}">Renovar</button>`}
+    if(partes.length)tareas.push({o:d.total>0?0:1,t,html:partes.join('<span class="mut"> · </span>'),btn});
   }
   $('#tareasN').textContent=tareas.length?String(tareas.length):'';
   tareas.sort((a,b)=>a.o-b.o||String(a.t.nombre).localeCompare(String(b.t.nombre),'es'));
