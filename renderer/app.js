@@ -194,31 +194,27 @@ function facLine(t,c){
 }
 const fsize=b=>b>=1048576?(b/1048576).toLocaleString('es-AR',{maximumFractionDigits:1})+' MB':Math.max(1,Math.round(b/1024))+' KB';
 const FICON='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></svg>';
+const MHEAD='<div class="mrow mhead" aria-hidden="true"><div class="c-mes">Mes</div><div class="c-mon">Monto</div><div class="c-cob">Cobro</div><div class="c-fac">Factura</div></div>';
 function renderDetalle(I){
   const t=state.inquilinos.find(x=>x.id===detalleId),box=$('#vistaDetalle');
   if(!t){detalleId=null;box.hidden=true;$('#vistaLista').hidden=false;return}
   const c=calcT(t,I,NOW),meses=mesesFacturables(c),f=state.facturas[t.id]||{},co=state.cobros[t.id]||{},dd=deuda(t,c),viejos=meses.filter(m=>m<NOW&&!co[ms(m)]).length,cobrados=meses.filter(m=>co[ms(m)]).length,hechas=meses.filter(m=>f[ms(m)]).length,id=esc(t.id);
-  const rowArr=meses.map(m=>{
-    const k=ms(m),x=f[k],mm=montoMes(c,m),miss=x&&faltanArchivos[x.archivo],cb=co[k];
-    const cobro=cb?(cb.monto>=mm.monto?`<span class="cok">${CHK}Cobrado</span><small>${[cb.fecha?fdate(cb.fecha):'',cb.forma].filter(Boolean).map(esc).join(' · ')}</small>`
-        :`<span class="cpar">Parcial: ${ars(cb.monto)}</span><small>Falta ${ars(mm.monto-cb.monto)}${cb.fecha?' · '+fdate(cb.fecha):''}</small>`)+`<button class="link" type="button" data-cob="${k}">Editar</button>`
-      :(m===NOW&&new Date().getDate()<state.prefs.avisos.diaVenc?`<span class="mut sm">Vence el ${state.prefs.avisos.diaVenc}</span>`:`<span class="falta">Sin cobrar</span>`)+`<button class="sub" type="button" data-cob="${k}">Registrar cobro</button>`;
-    const right=x?`<span class="fchip">${FICON}<span title="${esc(x.nombre)}">${esc(x.nombre)}</span><small>${fsize(x.bytes)}${x.subido?' · '+esc(x.subido):''}</small></span>${miss?'<span class="missing-file">El archivo ya no está en la carpeta</span>':''}
-      <span class="mbtns"><button class="link" type="button" data-txt="${k}">Copiar texto</button><button class="link" type="button" data-fac="abrir" data-ym="${k}">Abrir</button><button class="link" type="button" data-fac="carpeta" data-ym="${k}">Ver en carpeta</button><button class="link" type="button" data-fac="subir" data-ym="${k}">Reemplazar</button><button class="link danger" type="button" data-fac="quitar" data-ym="${k}">Quitar</button></span>`
-      :`<span class="falta">Sin factura</span><span class="mbtns"><button class="link" type="button" data-txt="${k}">Copiar texto</button><button class="sub" type="button" data-fac="subir" data-ym="${k}">Subir factura</button></span>`;
-    return `<div class="mrow" data-ym="${k}"><div class="mm"><b>${mn(m)}</b><span>${ars(mm.monto)}${mm.pend?' + aumento pendiente':''}</span></div><div class="mcob">${cobro}</div><div class="mfac">${right}</div></div>`;
-  });
+  // Fila de un mes en columnas: Mes · Monto · Cobro · Factura · una sola acción (lo siguiente pendiente) · ⋯ (resto)
+  const filaMes=(k,mesHtml,montoHtml,esp,actual,txt,cls='')=>{
+    const cb=co[k],x=f[k],miss=x&&faltanArchivos[x.archivo],completo=cb&&cb.monto>=esp;
+    const cobro=cb?(completo?`<span class="cok" title="${esc(cb.forma||'')}">${CHK}${fdate(cb.fecha)||'Cobrado'}</span>`:`<span class="cpar" title="Cobro parcial: ${ars(cb.monto)}">Falta ${ars(esp-cb.monto)}</span>`)
+      :actual&&new Date().getDate()<state.prefs.avisos.diaVenc?`<span class="mut">Vence el ${state.prefs.avisos.diaVenc}</span>`:'<span class="falta">Sin cobrar</span>';
+    const fac=x?(miss?'<span class="cpar">Falta el archivo</span>':`<button class="link fok" type="button" data-fac="abrir" data-ym="${k}" title="Abrir ${esc(x.nombre)}">${CHK}Factura</button>`):'<span class="sfac">Sin factura</span>';
+    const acc=!completo?`<button class="sub" type="button" data-cob="${k}">${cb?'Completar cobro':'Registrar cobro'}</button>`:!x||miss?`<button class="sub" type="button" data-fac="subir" data-ym="${k}">${miss?'Volver a subir':'Subir factura'}</button>`:'';
+    return `<div class="mrow${cls}" data-ym="${k}"><div class="c-mes">${mesHtml}</div><div class="c-mon">${montoHtml}</div><div class="c-cob">${cobro}</div><div class="c-fac">${fac}</div><div class="c-acc">${acc}</div><div class="c-mas"><button type="button" class="mas" data-mas="${k}" aria-label="Más opciones" title="Más opciones">⋯</button></div></div>`;
+  };
+  const rowArr=meses.map(m=>{const k=ms(m),mm=montoMes(c,m);return filaMes(k,`<b>${mn(m)}</b>`,`${ars(mm.monto)}${mm.pend?'<small>+ aumento pendiente</small>':''}`,mm.monto,m===NOW)});
   let extraRow='';
-  if(c.resc!=null){const cb=co.resc,x=f.resc,esp=extraResc(c);
-    const cobro=cb?(cb.monto>=esp?`<span class="cok">${CHK}Cobrado</span><small>${[cb.fecha?fdate(cb.fecha):'',cb.forma].filter(Boolean).map(esc).join(' · ')}</small>`:`<span class="cpar">Parcial: ${ars(cb.monto)}</span><small>Falta ${ars(esp-cb.monto)}</small>`)+`<button class="link" type="button" data-cob="resc">Editar</button>`
-      :`<span class="falta">Sin cobrar</span><button class="sub" type="button" data-cob="resc">Registrar cobro</button>`;
-    const right=x?`<span class="fchip">${FICON}<span title="${esc(x.nombre)}">${esc(x.nombre)}</span><small>${fsize(x.bytes)}</small></span><span class="mbtns"><button class="link" type="button" data-fac="abrir" data-ym="resc">Abrir</button><button class="link" type="button" data-fac="carpeta" data-ym="resc">Ver en carpeta</button><button class="link" type="button" data-fac="subir" data-ym="resc">Reemplazar</button><button class="link danger" type="button" data-fac="quitar" data-ym="resc">Quitar</button></span>`
-      :`<span class="falta">Sin factura</span><span class="mbtns"><button class="sub" type="button" data-fac="subir" data-ym="resc">Subir factura</button></span>`;
-    extraRow=`<div class="mrow extra" data-ym="resc"><div class="mm"><b>Mes extra por rescisión</b><span>${montoMes(c,c.resc).est?'≈ ':''}${ars(esp)} · con ${mn(c.resc)}</span></div><div class="mcob">${cobro}</div><div class="mfac">${right}</div></div>`;}
+  if(c.resc!=null){const esp=extraResc(c);extraRow=filaMes('resc',`<b>Mes extra</b><small>por rescisión, con ${mns(c.resc)}</small>`,`${montoMes(c,c.resc).est?'≈ ':''}${ars(esp)}`,esp,false,false,' extra')}
   // Meses agrupados por año (el año actual abierto)
   // Meses sin cargo (si el contrato tiene período de gracia): se muestran en el historial sin cobro ni factura
   const gm=[];for(const cc of [c,...(c.prev||[])])if(cc.gracia)for(let m=Math.min(cc.gracia.hasta,NOW);m>=cc.gracia.desde;m--)gm.push([m,cc.gracia.motivo]);
-  const gRows=gm.map(([m,mot])=>`<div class="mrow gracia"><div class="mm"><b>${mn(m)}</b><span>$ 0</span></div><div class="mcob"><span class="mut">Sin cargo${mot?' · '+esc(mot):''}</span></div><div class="mfac"></div></div>`);
+  const gRows=gm.map(([m,mot])=>`<div class="mrow gracia"><div class="c-mes"><b>${mn(m)}</b></div><div class="c-mon">$ 0</div><div class="c-gra mut">Sin cargo${mot?' · '+esc(mot):''}</div></div>`);
   const todosM=[...meses.map((m,i)=>[m,rowArr[i],false]),...gm.map(([m],i)=>[m,gRows[i],true])].sort((a,b)=>b[0]-a[0]);
   const años=[...new Set(todosM.map(([m])=>Math.floor(m/12)))];
   if(!añosAbiertos.size)añosAbiertos.add(Math.floor(NOW/12));
@@ -226,7 +222,7 @@ function renderDetalle(I){
     const delAño=todosM.filter(([m])=>Math.floor(m/12)===y),idx=delAño.filter(x=>!x[2]).map(([m])=>[m]),n=idx.length,ng=delAño.length-n;
     const cob=idx.filter(([m])=>co[ms(m)]&&co[ms(m)].monto>=montoMes(c,m).monto).length,fac=idx.filter(([m])=>f[ms(m)]).length,deb=dd.meses.filter(m=>m!=='resc'&&Math.floor(m/12)===y).length;
     const resumen=`<span class="ysum">${n?`${n} ${n===1?'mes':'meses'} · cobrados ${cob}/${n} · facturas ${fac}/${n}`:''}${n&&ng?' · ':''}${ng?`${ng} sin cargo`:''}</span>${deb?`<span class="chip bad">Debe ${deb}</span>`:''}${fac<n?`<span class="chip warn">Faltan ${n-fac}</span>`:''}`;
-    return `<details class="year" data-y="${y}"${añosAbiertos.has(y)?' open':''}><summary><b>${y}</b>${resumen}</summary>${delAño.map(x=>x[1]).join('')}</details>`;
+    return `<details class="year" data-y="${y}"${añosAbiertos.has(y)?' open':''}><summary><b>${y}</b>${resumen}</summary>${MHEAD}${delAño.map(x=>x[1]).join('')}</details>`;
   }).join('');
   // Contratos y documentos
   const docs=(state.docs[t.id]||[]).slice().sort((a,b)=>(b.contrato||'').localeCompare(a.contrato||'')||b.subido.localeCompare(a.subido));
@@ -243,7 +239,7 @@ function renderDetalle(I){
   const tabs=[['cobros','Cobros y facturas'],['aumentos','Aumentos'],['contrato',c.prev.length?'Contratos':'Contrato']];
   const tabCobros=`${meses.length?`<p class="sm mut">${cobrados} de ${meses.length} meses cobrados · ${hechas} con factura · arrastrá un archivo sobre un mes para subir su factura</p>`:''}
     ${viejos>1?`<p style="margin:8px 0 0"><button type="button" class="link" data-act="cargaInicial" data-id="${id}" style="margin-inline-start:-6px">Marcar los ${viejos} meses anteriores sin registrar como cobrados</button></p>`:''}
-    <div class="months">${extraRow}${grupos||`<p class="mut" style="padding:20px 0">El contrato empieza en ${mn(c.m0Contrato!=null?c.m0Contrato:c.m0)}: todavía no hay meses para facturar.</p>`}</div>
+    <div class="months">${extraRow?MHEAD+extraRow:''}${grupos||`<p class="mut" style="padding:20px 0">El contrato empieza en ${mn(c.m0Contrato!=null?c.m0Contrato:c.m0)}: todavía no hay meses para facturar.</p>`}</div>
     <p class="sm mut" style="margin-top:14px">Las facturas se copian a la carpeta de datos de la app (Ajustes › Abrir carpeta de datos › facturas). Las que quitás o reemplazás quedan en facturas\_quitadas.</p>`;
   const tabAum=`<div class="aum">${estadoHtml(t,c)}</div>${c.steps.length>1?historialHtml(c):''}
     ${c.prev.filter(p=>p.m0<c.m0).sort((a,b)=>b.m0-a.m0).map(p=>p.steps.length>1?`<h3 style="font-size:18px;margin:24px 0 4px">Contrato anterior (${mn(p.m0)} – ${mn(p.end-1)})</h3>${historialHtml(p).replace(' open','')}`:'').join('')}`;
@@ -256,8 +252,8 @@ function renderDetalle(I){
     <div class="acts" style="margin-top:16px"><button class="link" type="button" data-act="edit" data-id="${id}">Editar inquilino</button>${c.renov?`<button class="link" type="button" data-act="desrenovar" data-id="${id}">Deshacer renovación</button>`:c.resc==null?`${c.end!=null?`<button class="link" type="button" data-act="renovar" data-id="${id}">Renovar contrato</button>`:''}<button class="link danger" type="button" data-act="rescindir" data-id="${id}">Rescindir contrato</button>`:`<button class="link" type="button" data-act="desrescindir" data-id="${id}">Deshacer rescisión</button>`}<button class="link danger" type="button" data-act="del" data-id="${id}">Eliminar inquilino</button></div>`;
   box.innerHTML=`<div class="band"><div class="wrap">
     <button type="button" class="back" data-act="volver"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg>Volver a inquilinos</button>
-    <div class="dhead"><div><h2>${esc(t.nombre)}</h2><p class="sm mut">${[t.doc,t.local].filter(Boolean).map(esc).join(' · ')||'&nbsp;'}</p><div class="chips" style="margin-top:8px">${chipsHtml(t,c)}</div></div>
-      <div class="dnums"><div><p class="sm mut">Alquiler vigente</p><p class="amt">${ars(c.vig.monto)}</p></div><div><p class="sm mut">Saldo pendiente</p><p class="amt" style="color:${dd.total?'var(--red)':'inherit'}">${ars(dd.total)}</p></div></div></div>
+    <div class="dhead"><h2>${esc(t.nombre)}</h2><p class="sm mut">${[t.doc,t.local].filter(Boolean).map(esc).join(' · ')||'&nbsp;'}</p></div>
+    ${cifrasInq(t,c,dd)}
     <div class="dtabs" role="tablist">${tabs.map(([k,l])=>`<button type="button" role="tab" data-dtab="${k}" aria-selected="${detTab===k}">${l}</button>`).join('')}</div>
     <div class="dpanel">${detTab==='aumentos'?tabAum:detTab==='contrato'?tabCtr:tabCobros}</div>
   </div></div>`;
@@ -417,17 +413,18 @@ function cargaInicial(tid){
   });
 }
 $('#vistaDetalle').addEventListener('click',e=>{const b=e.target.closest('[data-cob]');if(b&&detalleId)abrirCobro(detalleId,b.dataset.cob)});
-$('#vistaDetalle').addEventListener('click',async e=>{
-  const b=e.target.closest('[data-fac]');if(!b||!detalleId)return;
+$('#vistaDetalle').addEventListener('click',e=>{const b=e.target.closest('[data-fac]');if(b&&detalleId)accionFac(b.dataset.fac,detalleId,b.dataset.ym)});
+$('#vistaDetalle').addEventListener('click',e=>{const b=e.target.closest('[data-mas]');if(b&&detalleId)menuMes(detalleId,b.dataset.mas,false)});
+async function accionFac(accion,tid,ym){
   if(!window.api)return toast('Disponible en la app de escritorio');
-  const ym=b.dataset.ym,tid=detalleId,x=(state.facturas[tid]||{})[ym];
+  const x=(state.facturas[tid]||{})[ym],b={dataset:{fac:accion}};
   if(b.dataset.fac==='subir')setFactura(tid,ym,await window.api.elegirFactura(tid,ym,etiquetaFac(state.inquilinos.find(q=>q.id===tid),ym),x?x.archivo:undefined));
   else if(b.dataset.fac==='abrir'&&x){const r=await window.api.abrirFactura(x.archivo);if(!r.ok)toast('No se pudo abrir: '+r.error)}
   else if(b.dataset.fac==='carpeta'&&x)window.api.mostrarFactura(x.archivo);
   else if(b.dataset.fac==='quitar'&&x)ask(`¿Quitar la factura ${ym==='resc'?'del mes extra':'de '+mn(mi(ym))}?`,`El archivo "${x.nombre}" no se borra: queda guardado en la carpeta facturas\\_quitadas.`,'Quitar',async()=>{
     await window.api.quitarFactura(x.archivo);const m={...(state.facturas[tid]||{})};delete m[ym];state.facturas={...state.facturas,[tid]:m};save();render();toast('Factura quitada');
   });
-});
+}
 // Arrastrar y soltar un archivo sobre un mes
 $('#vistaDetalle').addEventListener('dragover',e=>{const r=e.target.closest('.mrow,.docdrop');if(!r)return;e.preventDefault();e.dataTransfer.dropEffect='copy';document.querySelectorAll('.mrow.drag,.docdrop.drag').forEach(x=>x!==r&&x.classList.remove('drag'));r.classList.add('drag')});
 $('#vistaDetalle').addEventListener('dragleave',e=>{const r=e.target.closest('.mrow,.docdrop');if(r&&!r.contains(e.relatedTarget))r.classList.remove('drag')});
@@ -472,6 +469,31 @@ function estadoCorto(t,c){
   if(c.enGracia)return {k:'neu',txt:'sin cargo hasta '+mns(c.gracia.hasta)};
   if(c.futuro)return {k:'neu',txt:'empieza '+mns(c.m0)};
   return {k:'ok',txt:'al día'};
+}
+// Cuatro cifras fijas del inquilino + avisos que no son cifras (facturas que faltan, período sin cargo)
+function cifrasInq(t,c,dd){
+  const box=(l,v,sub,col='',subCol='')=>`<div class="cifra"><span>${l}</span><b${col?` style="color:${col}"`:''}>${v}</b><small${subCol?` style="color:${subCol}"`:''}>${sub}</small></div>`;
+  const out=[];
+  out.push(box('Alquiler vigente',ars(c.vig.monto),c.futuro?'alquiler inicial':'desde '+mns(c.vig.desde)));
+  if(dd.total>0){const nums=dd.meses.filter(m=>m!=='resc'),desde=nums.length?Math.min(...nums):null;
+    out.push(box('Saldo pendiente',ars(dd.total),dd.meses.length===1?(nums.length?'debe '+mns(nums[0]):'debe el mes extra'):`${dd.meses.length} meses · desde ${mns(desde)}`,'var(--red)'))}
+  else out.push(box('Saldo pendiente','$ 0',mesesFacturables(c).length?'cobros al día':'sin meses a cobrar','',mesesFacturables(c).length?'var(--ok)':''));
+  if(c.end!=null&&c.end<=NOW)out.push(box('Próximo aumento','—','contrato terminado'));
+  else if(c.pend)out.push(box('Próximo aumento',c.pend.proy?'≈ '+ars(c.pend.proy.montoEst):'Pendiente',`${mns(c.pend.mes)} · falta el IPC de ${MES[c.pend.falta%12]}`,'','var(--red)'));
+  else if(c.next&&c.next.exacto)out.push(box('Próximo aumento',ars(c.next.exacto.monto),`${mns(c.next.mes)} · +${pc(c.next.exacto.r)} · confirmado`,'','var(--blue)'));
+  else if(c.next)out.push(box('Próximo aumento','≈ '+ars(c.next.proy.montoEst),`${mns(c.next.mes)} · +${pc(c.next.proy.est)} estimado`));
+  else out.push(box('Próximo aumento','—','no hay más dentro del contrato'));
+  if(c.futuro)out.push(box('Contrato','Empieza',mn(c.m0)));
+  else if(c.end!=null&&c.end<=NOW)out.push(box('Contrato',c.resc!=null?'Rescindido':'Finalizado','último mes '+mns(c.resc!=null?c.resc:c.end-1)));
+  else if(c.resc!=null)out.push(box('Contrato','Rescindido',`deja el local tras ${mns(c.resc)}`,'var(--red)'));
+  else if(c.renov)out.push(box('Contrato','Renovado',`nuevo desde ${mns(c.renov.m0)} · ${ars(c.renov.steps[0].monto)}`,'','var(--blue)'));
+  else if(c.end!=null){const k=c.end-NOW;out.push(box('Contrato',mns(c.end-1),k<=12?`último mes · quedan ${k} ${k===1?'mes':'meses'}`:'último mes','',k<=6?'var(--red)':k<=12?'var(--amb)':''))}
+  else out.push(box('Contrato','Sin fin','sin fecha de fin'));
+  const av=[];
+  if(c.enGracia)av.push(`<span class="chip neu">Sin cargo hasta ${mns(c.gracia.hasta)}${c.gracia.motivo?' · '+esc(c.gracia.motivo):''}</span>`);
+  const ms_=mesesFacturables(c),fa=state.facturas[t.id]||{},faltan=ms_.filter(m=>!fa[ms(m)]).length;
+  if(faltan)av.push(`<span class="chip warn">${faltan===1?'Falta 1 factura':`Faltan ${faltan} facturas`}</span>`);
+  return `<div class="cifras">${out.join('')}</div>${av.length?`<div class="chips" style="margin:-8px 0 20px">${av.join('')}</div>`:''}`;
 }
 // Etiquetas de estado para la fila compacta
 function chipsHtml(t,c){
@@ -552,9 +574,13 @@ document.addEventListener('contextmenu',async e=>{
   if(!window.api||!window.api.menuContextual||e.target.closest('input,textarea,select'))return;
   const fila=e.target.closest('#list .t,#finList .t,.mditem[data-id]'),mes=e.target.closest('#vistaDetalle .mrow');
   if(!fila&&!mes)return;
+  if(mes&&!mes.dataset.ym||mes&&mes.classList.contains('mhead'))return;
   e.preventDefault();
-  let tid,ym;
-  if(fila){tid=fila.dataset.id||fila.querySelector('[data-act=ver]').dataset.id;ym=ms(NOW)}else{tid=detalleId;ym=mes.dataset.ym}
+  if(fila)menuMes(fila.dataset.id||fila.querySelector('[data-act=ver]').dataset.id,ms(NOW),true);else menuMes(detalleId,mes.dataset.ym,false);
+});
+// Menú de un mes (clic derecho o botón ⋯): todas las acciones del cobro y la factura
+async function menuMes(tid,ym,fila){
+  if(!window.api||!window.api.menuContextual)return;
   const t=state.inquilinos.find(q=>q.id===tid);if(!t)return;
   const cb=(state.cobros[tid]||{})[ym],fa=(state.facturas[tid]||{})[ym],nm=ym==='resc'?'mes extra':MES[mi(ym)%12];
   const items=[];
@@ -562,6 +588,7 @@ document.addEventListener('contextmenu',async e=>{
   items.push({id:'cobro',label:(cb?'Editar cobro de ':'Registrar cobro de ')+nm},{id:'factura',label:(fa?'Reemplazar factura de ':'Subir factura de ')+nm});
   if(fa)items.push({id:'abrirfac',label:'Abrir factura de '+nm});
   if(ym!=='resc')items.push({id:'texto',label:'Copiar texto de factura de '+nm});
+  if(fa&&!fila)items.push({sep:1},{id:'carpeta',label:'Ver la factura en la carpeta'},{id:'quitarfac',label:'Quitar factura de '+nm});
   if(fila)items.push({sep:1},{id:'editar',label:'Editar inquilino'});
   let r;try{r=await window.api.menuContextual(items)}catch(err){return toast(MSG_REINICIO)}
   if(r==='ver')abrirDetalle(tid);
@@ -570,7 +597,9 @@ document.addEventListener('contextmenu',async e=>{
   else if(r==='abrirfac'){const x=await window.api.abrirFactura(fa.archivo);if(!x.ok)toast('No se pudo abrir: '+x.error)}
   else if(r==='texto')copiarTextoFactura(t,mi(ym));
   else if(r==='editar')openForm(t);
-});
+  else if(r==='carpeta')accionFac('carpeta',tid,ym);
+  else if(r==='quitarfac')accionFac('quitar',tid,ym);
+}
 $('#form').addEventListener('submit',e=>{
   e.preventDefault();
   const nombre=$('#fNombre').value.trim(),monto=Number($('#fMonto').value.replace(/[^\d,]/g,'').replace(',','.')),raw=$('#fInicio').value.trim();
