@@ -26,7 +26,15 @@ a{color:var(--blue)}
 .mut{color:var(--mut)}.sm{font-size:14px}
 .top{border-bottom:1px solid var(--rule)}
 .tophead{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;justify-content:space-between}
-#ipcLine{margin-top:2px;font-size:14px}
+.tophead{gap:8px 12px;justify-content:flex-start}
+.hchip{min-height:0;font-size:14px;font-weight:400;padding:4px 12px;border-radius:999px;border:1px solid var(--rule);background:var(--panel);color:var(--mut);white-space:nowrap}
+.hchip:hover{color:var(--ink);border-color:var(--mut)}.hchip b{color:var(--ink);font-weight:600}
+.hchip.warn{color:var(--amb);border-color:color-mix(in srgb,var(--amb) 40%,transparent);background:var(--amb-bg)}.hchip.warn b{color:inherit}
+.hchip.upd{color:var(--blue);background:var(--blue-bg);border-color:color-mix(in srgb,var(--blue) 35%,transparent);display:inline-flex;align-items:center;gap:6px}.hchip.upd[hidden]{display:none}
+.hchip.upd.neu{color:var(--mut);background:var(--panel);border-color:var(--rule);cursor:default}
+.sideadd{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-bottom:10px;min-height:42px}.sideadd svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.listhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ipchead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
 button,.btn{font:inherit;font-size:15px;min-height:44px;padding:0 18px;border-radius:6px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer}
 button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .pri{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
@@ -248,7 +256,6 @@ pre,.scroll{overflow-x:auto}
 
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .tools button{font-size:14px;min-height:40px;padding:0 14px}
-#ipcLine button{margin-left:8px}
 .ver{font-size:13px;font-weight:400;color:var(--mut);margin-left:10px;letter-spacing:.02em;vertical-align:middle}
 .updbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:14px;padding:10px 14px;border-radius:8px;background:var(--blue-bg);color:var(--blue);font-size:15px}
 .updbar[hidden]{display:none}.updbar b{font-weight:600}.updbar .sp{flex:1}.updbar button{min-height:38px;font-size:14px}
@@ -259,10 +266,10 @@ pre,.scroll{overflow-x:auto}
 <body>
 <header class="band top"><div class="wrap">
   <div class="tophead">
-    <div><h1>Alquileres e IPC<span class="ver" id="verTop"></span></h1><p id="ipcLine" class="mut">Cargando IPC…</p><p id="ipcStatus" class="sm" style="color:var(--amb)" hidden></p></div>
-    <div class="hbtns"><button id="btnIpc" type="button">Buscar IPC</button><button class="pri" id="btnAdd" type="button" title="Agregar inquilino (Ctrl+N)">Agregar inquilino</button></div>
+    <h1>Alquileres e IPC<span class="ver" id="verTop"></span></h1>
+    <button type="button" class="hchip" id="ipcLine" title="Ver el IPC">Cargando IPC…</button>
+    <button type="button" class="hchip upd" id="updPill" hidden></button>
   </div>
-  <div class="updbar" id="updBar" role="status" hidden></div>
 </div></header>
 
 <nav class="tabs" role="tablist" aria-label="Secciones">
@@ -279,6 +286,7 @@ pre,.scroll{overflow-x:auto}
 <section class="panel" id="panel-alquileres" role="tabpanel" aria-labelledby="tab-alquileres">
   <div class="md">
   <aside class="mdside" aria-label="Inquilinos">
+    <button type="button" class="pri sideadd" id="btnAdd" title="Agregar inquilino (Ctrl+N)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Agregar inquilino</button>
     <div class="listbar" id="listbar"><input id="q" type="search" placeholder="Buscar inquilino (Ctrl+F)" aria-label="Buscar inquilino"><select id="orden" aria-label="Ordenar"><option value="nombre">Ordenar por nombre</option><option value="deuda">Mayor deuda primero</option><option value="aumento">Próximo aumento</option><option value="vence">Vencimiento</option></select></div>
     <button type="button" class="mditem home" data-act="volver" id="mdHome"><b>Resumen general</b><span class="mut">Cifras, pendientes y aumentos</span></button>
     <div id="mdList"></div>
@@ -294,7 +302,7 @@ pre,.scroll{overflow-x:auto}
     <p style="margin-top:6px"><button type="button" class="link" id="btnProx" style="margin-inline-start:-6px" hidden></button></p></section>
   </div></div>
   <div class="band" style="padding-top:0" id="listSec"><div class="wrap">
-    <div class="listhead"><h2 style="margin:0">Inquilinos</h2></div>
+    <div class="listhead"><h2 style="margin:0">Inquilinos</h2><button type="button" class="pri" data-act="add">Agregar inquilino</button></div>
     <div class="list" id="list"></div>
     <details class="finbox" id="finBox" hidden><summary>Contratos finalizados (<span id="finCount">0</span>)</summary><div class="list" id="finList"></div></details>
   </div></div>
@@ -319,7 +327,8 @@ pre,.scroll{overflow-x:auto}
 <section class="panel" id="panel-ipc" role="tabpanel" aria-labelledby="tab-ipc" hidden>
   <div class="band"><div class="wrap">
     <div class="note p revbox" id="ipcRev" hidden></div>
-    <h2>IPC mes a mes</h2>
+    <div class="ipchead"><h2 style="margin:0">IPC mes a mes</h2><button id="btnIpc" type="button" title="La app lo busca sola al abrirse y cada 3 horas">Buscar IPC ahora</button></div>
+    <p id="ipcStatus" class="sm" style="color:var(--amb);margin:6px 0 0" hidden></p>
     <p class="sm mut" style="margin-bottom:14px">IPC Nivel General, total nacional (INDEC, base diciembre 2016 = 100). Tocá un mes para abrir su informe oficial y verificar el dato.</p>
     <div class="ipcgrid">
     <div class="ipcchart"><div class="fig chart"><svg id="ipcChart" role="img" aria-label="Variación mensual del IPC en los últimos 24 meses"></svg></div></div>

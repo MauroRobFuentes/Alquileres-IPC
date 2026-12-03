@@ -96,7 +96,9 @@ function render(){
   const I=index(official,state.ipcManual),T=state.inquilinos;
   const lv=I.v[I.last],pv=I.v[I.last-1];
   const atras=new Date().getDate()>=16&&I.last<NOW-1;$('#ipcStatus').hidden=!(buscandoIpc||atras);if(atras&&!buscandoIpc)$('#ipcStatus').textContent=ultimaBusquedaOk?`El INDEC todavía no publicó el IPC de ${mn(NOW-1)}.`:`Falta el IPC de ${mn(NOW-1)}: no se pudo consultar la fuente oficial. Revisá la conexión.`;
-  $('#ipcLine').innerHTML=`${atras?'IPC':'IPC al día'}: <b>${mn(I.last)}</b>, ${pc(lv/pv-1)} mensual${I.man.has(I.last)?' (cargado a mano)':''} · INDEC${offUpd?' · actualizado '+esc(offUpd):''}`;
+  const chip=$('#ipcLine');chip.classList.toggle('warn',atras);
+  chip.innerHTML=atras?`IPC <b>${mns(I.last)}</b> · falta ${MES[(NOW-1)%12].slice(0,3)}`:`IPC <b>${mns(I.last)}</b> · ${pc(lv/pv-1)}${I.man.has(I.last)?' *':''}`;
+  chip.title=`${atras?$('#ipcStatus').textContent:'IPC al día'}: ${mn(I.last)}, ${pc(lv/pv-1)} mensual${I.man.has(I.last)?' (cargado a mano)':''} · INDEC${offUpd?' · actualizado '+offUpd:''}. Tocá para ver el IPC.`;
   const C=T.map(t=>({t,c:calcT(t,I,NOW)})).sort((x,y)=>String(x.t.nombre).localeCompare(String(y.t.nombre),'es'));
   // cifras
   const act=C.filter(x=>x.c.activo),total=act.reduce((s,x)=>s+x.c.vig.monto,0),pend=C.filter(x=>x.c.pend);
@@ -570,6 +572,7 @@ const close=()=>{$('#mForm').hidden=true;$('#mConfirm').hidden=true;$('#mCobro')
 let askFn=null,askNo=null;
 function ask(title,text,btn,fn,no){askNo=no||null;$('#cTitle').textContent=title;$('#cText').textContent=text;$('#cYes').textContent=btn;askFn=fn;$('#mConfirm').hidden=false;$('#cYes').focus()}
 $('#btnAdd').addEventListener('click',()=>openForm(null));
+$('#ipcLine').addEventListener('click',()=>{if(detalleId&&window.innerWidth<=1000)detalleId=null;showTab('ipc')});
 $('#fCancel').addEventListener('click',close);
 $('#fDoc').addEventListener('input',docCheck);
 // ---- Atajos de teclado ----
@@ -679,7 +682,7 @@ $('#manForm').addEventListener('submit',e=>{
 let revPend=null;
 function applySerie(x){revPend=x&&x.revPendiente&&Array.isArray(x.revPendiente.cambios)&&x.revPendiente.cambios.length?x.revPendiente:null;if(x&&x.informes&&typeof x.informes==='object')for(const [k,u] of Object.entries(x.informes))if(mi(k)!=null&&typeof u==='string'&&/^https:\/\/www\.indec\.gob\.ar\//.test(u))informes[k]=u;const o=series(x);if(Object.keys(o).length>=Object.keys(BASE).length){official={...BASE,...o};offUpd=typeof x.actualizado==='string'?x.actualizado:null}}
 async function buscarIpc(manual){
-  const btn=$('#btnIpc');btn.disabled=true;btn.textContent='Buscando…';buscandoIpc=true;$('#ipcStatus').hidden=false;$('#ipcStatus').textContent='Consultando la serie oficial del INDEC…';
+  const btn=$('#btnIpc');btn.disabled=true;btn.textContent='Buscando…';$('#ipcLine').innerHTML='Buscando IPC…';buscandoIpc=true;$('#ipcStatus').hidden=false;$('#ipcStatus').textContent='Consultando la serie oficial del INDEC…';
   const antes=index(official,{}).last;
   try{
     const r=await store.actualizarIpc();
@@ -690,7 +693,7 @@ async function buscarIpc(manual){
       if(ahora>antes)avisoIpc(ahora);}
     else{try{const x=await store.leerIpc();if(x)applySerie(x)}catch(e){}$('#ipcStatus').textContent='Sin conexión con la fuente oficial: se usan los datos guardados.';if(manual)toast('No se pudo consultar el IPC: '+((r&&r.error)||'sin conexión'))}
   }catch(e){ultimaBusquedaOk=false}
-  btn.disabled=false;btn.textContent='Buscar IPC';buscandoIpc=false;render();chequearAvisos();
+  btn.disabled=false;btn.textContent='Buscar IPC ahora';buscandoIpc=false;render();chequearAvisos();
 }
 $('#btnIpc').addEventListener('click',()=>buscarIpc(true));
 const hoy=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
@@ -920,17 +923,19 @@ if(api&&api.onBuscarIpc)api.onBuscarIpc(()=>buscarIpc(true));
 let upd=null,updManual=false;
 function fechaHora(ms){const d=new Date(ms);return d.toLocaleDateString('es-AR',{day:'numeric',month:'long'})+' a las '+d.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})}
 function pintarUpd(){
-  const u=upd||{};const bar=$('#updBar');
+  const u=upd||{};const pill=$('#updPill');
   if(u.actual){$('#verTop').textContent='v'+u.actual;$('#verAj').textContent=u.actual}
   const v=esc(u.version||'');
-  if(u.estado==='lista'){bar.hidden=false;bar.innerHTML=`<span><b>Nueva versión ${v} lista para instalar.</b> La app se cierra un momento y vuelve a abrirse sola.</span><span class="sp"></span>${u.notas?'<button type="button" class="lnk" data-upd="notas">Qué cambió</button>':''}<button type="button" class="pri" data-upd="instalar">Actualizar ahora</button>`}
-  else if(u.estado==='disponible'){bar.hidden=false;bar.innerHTML=`<span><b>Nueva versión ${v} disponible.</b> Esta copia es la portable: bajala desde la página de versiones.</span><span class="sp"></span><button type="button" class="pri" data-upd="pagina">Descargar</button>`}
-  else{bar.hidden=true;bar.innerHTML=''}
+  pill.className='hchip upd';pill.hidden=false;
+  if(u.estado==='lista'){pill.dataset.upd='preguntar';pill.title='Versión nueva descargada. Tocá para ver qué cambió y actualizar.';pill.innerHTML=`<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>${v} lista · Actualizar`}
+  else if(u.estado==='disponible'){pill.dataset.upd='pagina';pill.title='Esta copia es la portable: la versión nueva se baja desde la página de versiones.';pill.textContent=`${u.version} disponible · Descargar`}
+  else if(u.estado==='descargando'){pill.dataset.upd='';pill.classList.add('neu');pill.title='';pill.textContent=`Bajando ${u.version}… ${u.progreso||0} %`}
+  else{pill.hidden=true;pill.dataset.upd=''}
   const L=$('#updLinea');const base='Tus datos no se tocan al actualizar.';
   L.style.color='';
   if(u.estado==='buscando')L.textContent='Buscando versiones nuevas…';
   else if(u.estado==='descargando')L.textContent=`Descargando la versión ${u.version} (${u.progreso||0} %)…`;
-  else if(u.estado==='lista')L.textContent=`La versión ${u.version} ya está descargada: tocá "Actualizar ahora" arriba. `+base;
+  else if(u.estado==='lista')L.textContent=`La versión ${u.version} ya está descargada: tocá la etiqueta azul junto a la versión, arriba. `+base;
   else if(u.estado==='disponible')L.textContent=`Hay una versión nueva (${u.version}). `+base;
   else if(u.estado==='aldia')L.textContent=`Tenés la última versión${u.ultima?` (revisado el ${fechaHora(u.ultima)})`:''}. La app vuelve a revisar sola cada 6 horas.`;
   else if(u.estado==='error'){L.textContent=updManual?'No se pudo revisar si hay versiones nuevas. Revisá la conexión a internet y probá más tarde.':'La app revisa sola si hay una versión nueva al abrirse y cada 6 horas. '+base;if(updManual)L.style.color='var(--amb)'}
@@ -940,9 +945,12 @@ function pintarUpd(){
 }
 async function cargarUpd(){if(!api||!api.updEstado)return;try{upd=await api.updEstado()}catch{upd=null}pintarUpd()}
 if(api&&api.onUpdEstado)api.onUpdEstado(u=>{upd={...(upd||{}),...u};pintarUpd()});
-if(api&&api.onUpdMostrar)api.onUpdMostrar(()=>{if(upd&&upd.estado==='lista')$('#updBar').scrollIntoView({block:'nearest'});else{showTab('ajustes');showSub('general')}});
+function preguntarActualizar(){const u=upd||{};if(u.estado!=='lista')return;$('#cText').style.whiteSpace='pre-line';
+  ask(`Actualizar a la versión ${u.version}`,(u.notas?'Qué cambió:\n'+u.notas+'\n\n':'')+'La app se cierra un momento y vuelve a abrirse sola. Tus datos no se tocan.','Actualizar ahora',async()=>{const p=$('#updPill');p.textContent='Actualizando…';const ok=await api.updInstalar();if(!ok)pintarUpd()})}
+if(api&&api.onUpdMostrar)api.onUpdMostrar(()=>{if(upd&&upd.estado==='lista')preguntarActualizar();else{showTab('ajustes');showSub('general')}});
 document.addEventListener('click',async ev=>{
   const b=ev.target.closest('[data-upd]');if(!b)return;const a=b.dataset.upd;
+  if(a==='preguntar'){preguntarActualizar();return}
   if(a==='instalar'){b.disabled=true;b.textContent='Actualizando…';const ok=await api.updInstalar();if(!ok){b.disabled=false;b.textContent='Actualizar ahora'}}
   else if(a==='pagina')api.abrirLink(upd&&upd.pagina);
   else if(a==='notas'){showTab('ajustes');showSub('general');$('#updNotasAj').scrollIntoView({block:'center'})}
