@@ -108,25 +108,41 @@ function render(){
     `<div class="fig1"><span>Cobrado en ${MES[NOW%12]}</span><b>${ars(cobMes)} <small>de ${ars(espMes)}</small></b><div class="bar"><i style="width:${pctMes}%"></i></div></div>`+
     `<div class="fig1"><span>Por cobrar</span><b style="color:${dTot?'var(--red)':'inherit'}">${ars(dTot)}</b><span>${dTot?`${dN} ${dN===1?'inquilino':'inquilinos'}${desdeD!=null?' · desde '+mn(desdeD):''}`:'Cobros al día'}</span></div>`;
 
-  // próximos aumentos (una tarjeta por inquilino: su próximo evento)
+  // Para hacer: deudas (rojo), facturas que faltan y contratos por terminar (ámbar). Cada una con su botón.
+  const tareas=[];let porVencer=0;
+  for(const {t,c} of C){
+    const id=esc(t.id),d=deuda(t,c),co=state.cobros[t.id]||{},fa=state.facturas[t.id]||{},fin=c.end!=null&&c.end<=NOW;
+    if(d.total>0){const nums=d.meses.filter(m=>m!=='resc'),uno=d.meses.length===1;
+      const txt=uno?(nums.length?`Debe ${mn(nums[0])}`:'Debe el mes extra por rescisión'):`Debe ${d.meses.length} meses, desde ${mns(Math.min(...nums))}`;
+      tareas.push({o:0,t,html:`<span class="no">${txt}</span><small>${ars(d.total)}</small>`,btn:uno?`<button type="button" class="sub" data-act="hcob" data-id="${id}" data-ym="${nums.length?ms(nums[0]):'resc'}">Registrar cobro</button>`:`<button type="button" class="sub" data-act="ver" data-id="${id}">Ver meses</button>`})}
+    if(!fin&&c.activo&&mesesFacturables(c).includes(NOW)&&!co[ms(NOW)]&&new Date().getDate()<state.prefs.avisos.diaVenc)porVencer++;
+    const sinFac=mesesFacturables(c).filter(m=>!fa[ms(m)]);
+    if(sinFac.length){const uno=sinFac.length===1;
+      tareas.push({o:1,t,html:`<span class="wa">${uno?`Falta la factura de ${mn(sinFac[0])}`:`Faltan ${sinFac.length} facturas`}</span>`,btn:uno?`<button type="button" class="sub" data-act="hfac" data-id="${id}" data-ym="${ms(sinFac[0])}">Subir factura</button>`:`<button type="button" class="sub" data-act="ver" data-id="${id}">Ver meses</button>`})}
+    if(!fin&&puedeRenovar(t,c)&&c.end-NOW<=3)tareas.push({o:2,t,html:`<span class="wa">El contrato termina: último mes ${mn(c.end-1)}</span>`,btn:`<button type="button" class="sub" data-act="renovar" data-id="${id}">Renovar</button>`});
+  }
+  tareas.sort((a,b)=>a.o-b.o||String(a.t.nombre).localeCompare(String(b.t.nombre),'es'));
+  const filaH=(t,centro,der)=>`<div class="hrow"><button type="button" class="hname" data-act="ver" data-id="${esc(t.id)}">${esc(t.nombre)}</button><div class="hdet">${centro}</div><div class="hder">${der}</div></div>`;
+  $('#tareas').innerHTML=(tareas.length?tareas.map(x=>filaH(x.t,x.html,x.btn)).join(''):(C.length?'<p class="ok hvacio">Nada pendiente: cobros y facturas al día.</p>':''))
+    +(porVencer?`<p class="sm mut" style="margin:10px 0 0">${porVencer===1?`1 cobro de ${MES[NOW%12]} vence`:`${porVencer} cobros de ${MES[NOW%12]} vencen`} el ${state.prefs.avisos.diaVenc}.</p>`:'');
+  // Próximos aumentos (y renovaciones): uno por inquilino
   const ev=[];
   for(const {t,c} of C){
-    if(c.pend)ev.push({t,m:c.pend.mes,k:'p',orden:0});
-    else if(c.next)ev.push({t,m:c.next.mes,k:c.next.exacto?'c':'e',x:c.next,prev:c.vig.monto,orden:1});
-    else if(c.end&&c.end>NOW&&c.end-NOW<=(c.renov?6:3))ev.push({t,m:c.end,k:'f',orden:1});
+    if(c.end!=null&&c.end<=NOW)continue;
+    if(c.pend)ev.push({t,m:c.pend.mes,k:'p',c,orden:0});
+    else if(c.next)ev.push({t,m:c.next.mes,k:c.next.exacto?'c':'e',c,orden:1});
+    else if(c.renov)ev.push({t,m:c.renov.m0,k:'r',c,orden:1});
   }
   ev.sort((x,y)=>x.orden-y.orden||x.m-y.m||String(x.t.nombre).localeCompare(String(y.t.nombre),'es'));
-  const vis=verTodosProx?ev:ev.slice(0,4);
-  $('#prox').innerHTML=ev.length?vis.map(e=>{
-    const id=esc(e.t.id);let when,amt='',tag;
-    if(e.k==='p'){const P=C.find(q=>q.t===e.t).c.pend;when=`Desde 1 ${MES[e.m%12].slice(0,3)} · vencido`;tag=`<span class="tg tp">Falta el IPC de ${MES[P.falta%12]}</span>`;amt=P.proy&&P.proy.montoParcial?`≈ ${ars(P.proy.montoEst)}`:'';}
-    else if(e.k==='f'){when=`Último mes: ${mn(e.m-1)}`;const rv=C.find(q=>q.t===e.t).c.renov;if(rv){amt=`${ars(rv.steps[0].monto)}`;tag='<span class="tg tc">Renovación</span>';}else tag=`<span class="tg tf">${e.t.rescision?'Rescisión: deja el local':'Fin de contrato'}</span>`;}
-    else{when=`${fechaCorta(e.m)} · ${enCuanto(e.m)}`;
-      if(e.k==='c'){amt=`${ars(e.x.exacto.monto)} <small>+${pc(e.x.exacto.r)}</small>`;tag='<span class="tg tc">Monto confirmado</span>';}
-      else{amt=`≈ ${ars(e.x.proy.montoEst)} <small>+${pc(e.x.proy.est)}</small>`;tag='<span class="tg te">Estimado</span>';}}
-    return `<button type="button" class="pc" data-act="ver" data-id="${id}"><span class="pw">${when}</span><span class="pn">${esc(e.t.nombre)}</span>${amt?`<span class="pa">${amt}</span>`:''}${tag}</button>`;
-  }).join(''):`<p class="mut">No hay aumentos próximos.</p>`;
-  $('#btnProx').hidden=ev.length<=4;$('#btnProx').textContent=verTodosProx?'Ver menos':`Ver los ${ev.length} inquilinos`;
+  const vis=verTodosProx?ev:ev.slice(0,6);
+  $('#prox').innerHTML=ev.length?vis.map(e=>{const c=e.c;
+    if(e.k==='p')return filaH(e.t,`<small>${mns(c.pend.mes)} · esperando el IPC de ${MES[c.pend.falta%12]}</small>`,c.pend.proy?`≈ ${ars(c.pend.proy.montoEst)}`:'');
+    if(e.k==='r')return filaH(e.t,`<small>renueva en ${mns(c.renov.m0)}</small>`,ars(c.renov.steps[0].monto));
+    if(e.k==='c')return filaH(e.t,`<small>${mns(e.m)} · ${enCuanto(e.m)} · <span class="ac">confirmado</span></small>`,`${ars(c.next.exacto.monto)}<small>+${pc(c.next.exacto.r)}</small>`);
+    return filaH(e.t,`<small>${mns(e.m)} · ${enCuanto(e.m)}</small>`,`≈ ${ars(c.next.proy.montoEst)}<small>+${pc(c.next.proy.est)}</small>`);
+  }).join(''):`<p class="mut hvacio">No hay aumentos próximos.</p>`;
+  $('#btnProx').hidden=ev.length<=6;$('#btnProx').textContent=verTodosProx?'Ver menos':`Ver los ${ev.length}`;
+  $('#homeCols').hidden=!C.length;$('#listSec').classList.toggle('solo-angosto',C.length>0);
   // lista
   const q=normTxt($('#q').value),orden=$('#orden').value;
   const CL=C.filter(({t})=>!q||normTxt(`${t.nombre} ${t.local||''} ${t.doc||''} ${t.corto||''}`).includes(q));
@@ -466,7 +482,7 @@ function estadoCorto(t,c){
   if(c.end!=null&&c.end<=NOW)return {k:'neu',txt:c.resc!=null?'rescindido':'finalizado'};
   const d=deuda(t,c);
   if(d.total>0){const n=d.meses.filter(m=>m!=='resc');return {k:'bad',txt:d.meses.length===1?(n.length?'debe '+MES[n[0]%12].slice(0,3):'debe mes extra'):`debe ${d.meses.length} meses`}}
-  if(c.pend)return {k:'bad',txt:'aumento pendiente'};
+  if(c.pend)return {k:'neu',txt:'esperando IPC'};
   const ms_=mesesFacturables(c),f=state.facturas[t.id]||{},fal=ms_.filter(m=>!f[ms(m)]).length;
   if(fal)return {k:'warn',txt:fal===1?'falta 1 factura':`faltan ${fal} facturas`};
   if(c.next&&c.next.mes-NOW<=1)return {k:'acc',txt:'aumenta '+fechaCorta(c.next.mes)};
@@ -504,9 +520,9 @@ function chipsHtml(t,c){
   else if(c.futuro)out.push(ch('neu',`Empieza ${mns(c.m0)}`));
   else if(c.end!=null&&c.end<=NOW)out.push(ch('neu',c.resc!=null?`Rescindido · último mes ${mns(c.resc)}`:`Finalizado · último mes ${mns(c.end-1)}`));
   else if(c.resc!=null)out.push(ch('bad',`Rescindido · deja el local tras ${mns(c.resc)} · extra ${montoMes(c,c.resc).est?'≈ ':''}${ars(extraResc(c))}`));
-  else if(c.pend)out.push(ch('bad',`Aumento ${mns(c.pend.mes)} pendiente: falta IPC de ${MES[c.pend.falta%12]}`));
+  else if(c.pend)out.push(ch('neu',`Aumento ${mns(c.pend.mes)}: esperando IPC de ${MES[c.pend.falta%12]}`));
   else if(c.next&&c.next.exacto)out.push(ch('acc',`${fechaCorta(c.next.mes)}: ${ars(c.next.exacto.monto)} confirmado`));
-  else if(c.next)out.push(ch('warn',`${fechaCorta(c.next.mes)}: ≈ ${ars(c.next.proy.montoEst)} estimado`));
+  else if(c.next)out.push(ch('neu',`${fechaCorta(c.next.mes)}: ≈ ${ars(c.next.proy.montoEst)}`));
   if(c.renov)out.push(ch('acc',`Renueva ${mns(c.renov.m0)}: ${ars(c.renov.steps[0].monto)}`));
   const d=deuda(t,c);
   if(d.total>0){const nums=d.meses.filter(m=>m!=='resc'),desde=nums.length?Math.min(...nums):null;
@@ -514,7 +530,7 @@ function chipsHtml(t,c){
   else if(mesesFacturables(c).length)out.push(ch('ok','Cobros al día'));
   const ms_=mesesFacturables(c),f=state.facturas[t.id]||{},faltan=ms_.filter(m=>!f[ms(m)]).length;
   if(ms_.length)out.push(faltan?ch('warn',faltan===1?'Falta 1 factura':`Faltan ${faltan} facturas`):ch('ok','Facturas al día'));
-  if(c.end!=null&&c.end>NOW&&!c.renov){const k=c.end-NOW;out.push(ch(k<=12?'bad':'neu',`Último mes: ${mns(c.end-1)}`))}
+  if(c.end!=null&&c.end>NOW&&!c.renov){const k=c.end-NOW;out.push(ch(k<=3?'warn':'neu',`Último mes: ${mns(c.end-1)}`))}
   return out.join('');
 }
 function card(t,c){
@@ -642,6 +658,8 @@ document.addEventListener('click',async e=>{
   else if(a==='ver'&&t)abrirDetalle(t.id);
   else if(a==='cargaInicial'&&t)cargaInicial(t.id);
   else if(a==='renovar'&&t)abrirRenov(t);
+  else if(a==='hcob'&&t)abrirCobro(t.id,b.dataset.ym);
+  else if(a==='hfac'&&t)subirFactura(t.id,b.dataset.ym);
   else if(a==='rescindir'&&t)abrirResc(t);
   else if(a==='desrescindir'&&t)desrescindir(t);
   else if(a==='desrenovar'&&t)desrenovar(t);

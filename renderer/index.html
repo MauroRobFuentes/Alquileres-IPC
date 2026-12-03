@@ -79,7 +79,14 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .seg{display:inline-flex;border:1px solid var(--rule);border-radius:8px;overflow:hidden;flex-wrap:wrap}
 .seg button{border:0;border-radius:0;background:none}.seg button[aria-checked=true]{background:var(--ink);color:var(--bg);font-weight:600}
 .proy{margin-top:8px;border:1px solid var(--rule);border-radius:6px;padding:8px 12px}.pr{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:3px 0;font-size:15px}.pr b{white-space:nowrap;font-size:17px}.proy p{margin-top:6px}
-.prox{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.home2{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:8px 40px;align-items:start}.home2 h2{margin-bottom:8px}
+@media(max-width:1100px){.home2{grid-template-columns:minmax(0,1fr)}}
+.hrow{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"nom der" "det der";gap:0 12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--rule)}
+.hname{grid-area:nom;justify-self:start;border:0;background:none;padding:0;min-height:0;font:inherit;font-weight:600;color:var(--ink);text-align:left;cursor:pointer}.hname:hover{text-decoration:underline}
+.hdet{grid-area:det;font-size:14px}.hdet small{font-size:14px;color:var(--mut)}.hdet>span+small{margin-left:8px}
+.hder{grid-area:der;text-align:right;font-weight:600;white-space:nowrap}.hder small{display:block;font-size:13px;font-weight:400;color:var(--mut)}.hder .sub{min-height:38px;font-size:14px;padding:0 14px;font-weight:400}
+.hvacio{padding:10px 0}.no{color:var(--red)}.wa{color:var(--amb)}.ok{color:var(--ok)}.ac{color:var(--blue)}
+@media(min-width:1001px){.solo-angosto{display:none}}
 .pc{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:14px 16px;min-height:0;cursor:pointer;font:inherit;color:inherit}
 .pc:hover{border-color:var(--mut)}
 .pw{font-size:14px;color:var(--mut)}
@@ -269,7 +276,7 @@ pre,.scroll{overflow-x:auto}
   <div class="md">
   <aside class="mdside" aria-label="Inquilinos">
     <div class="listbar" id="listbar"><input id="q" type="search" placeholder="Buscar inquilino (Ctrl+F)" aria-label="Buscar inquilino"><select id="orden" aria-label="Ordenar"><option value="nombre">Ordenar por nombre</option><option value="deuda">Mayor deuda primero</option><option value="aumento">Próximo aumento</option><option value="vence">Vencimiento</option></select></div>
-    <button type="button" class="mditem home" data-act="volver" id="mdHome"><b>Resumen general</b><span class="mut">Cifras, próximos aumentos y lista</span></button>
+    <button type="button" class="mditem home" data-act="volver" id="mdHome"><b>Resumen general</b><span class="mut">Cifras, pendientes y aumentos</span></button>
     <div id="mdList"></div>
     <details class="mdfin" id="mdFin" hidden><summary>Contratos finalizados (<span id="mdFinCount">0</span>)</summary><div id="mdFinList"></div></details>
   </aside>
@@ -277,12 +284,12 @@ pre,.scroll{overflow-x:auto}
   <div id="vistaDetalle" hidden></div>
   <div id="vistaLista">
   <div class="band"><div class="wrap"><div class="figs" id="figs"></div></div></div>
-  <div class="band" style="padding-top:0"><div class="wrap">
-    <h2>Próximos aumentos</h2>
-    <div class="prox" id="prox"></div>
-    <p style="margin-top:6px"><button type="button" class="link" id="btnProx" style="margin-inline-start:-6px" hidden></button></p>
+  <div class="band" style="padding-top:0" id="homeCols"><div class="wrap home2">
+    <section><h2>Para hacer</h2><div id="tareas"></div></section>
+    <section><h2>Próximos aumentos</h2><div id="prox"></div>
+    <p style="margin-top:6px"><button type="button" class="link" id="btnProx" style="margin-inline-start:-6px" hidden></button></p></section>
   </div></div>
-  <div class="band" style="padding-top:0"><div class="wrap">
+  <div class="band" style="padding-top:0" id="listSec"><div class="wrap">
     <div class="listhead"><h2 style="margin:0">Inquilinos</h2></div>
     <div class="list" id="list"></div>
     <details class="finbox" id="finBox" hidden><summary>Contratos finalizados (<span id="finCount">0</span>)</summary><div class="list" id="finList"></div></details>
