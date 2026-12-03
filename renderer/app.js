@@ -477,12 +477,12 @@ function calculoAumHtml(c){
     meses.push(`<div class="cm${ok?'':' pend'}"${ok?'':` title="El INDEC lo publica a mediados de ${MES[(m+1)%12]}"`}><span>${MES[m%12]}${Math.floor(m/12)!==Math.floor((x.a+1)/12)||m===x.a+1?' '+Math.floor(m/12):''}</span><b>${ok?pc(I.v[m]/I.v[m-1]-1)+(I.man.has(m)?' *':''):'pendiente'}</b>${ok?'':`<small>sale mediados de ${MES[(m+1)%12].slice(0,3)}</small>`}</div>`)}
   const conf=c.next&&c.next.exacto,p=x.proy;
   const grande=conf?ars(c.next.exacto.monto):'≈ '+ars(p.montoEst),r=conf?c.next.exacto.r:p.est;
-  const lado=conf?'<span class="ac">confirmado</span>':p.parcial!=null?`con lo publicado (${p.publicados} de ${x.b-x.a}): ${ars(p.montoParcial)} · ${pc(p.parcial)}`:'todavía no se publicó ningún mes del período';
-  const nota=conf?'':`<p class="sm mut" style="margin-top:12px">Para estimar, ${p.faltan===1?'el mes que falta repite':`los ${p.faltan} meses que faltan repiten`} el último IPC publicado (${pc(p.g)}). El monto definitivo queda cuando el INDEC publica el último mes.</p>`;
+  const parcial=conf?'':p.parcial!=null?`<p class="cparc">Con lo publicado hasta ahora (${p.publicados} de ${x.b-x.a} meses): <b>${ars(p.montoParcial)}</b> · +${pc(p.parcial)}</p>`:'<p class="cparc">Todavía no se publicó ningún mes del período.</p>';
+  const nota=conf?'':`<p class="cnota"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>Para estimar, ${p.faltan===1?'el mes que falta repite':`los ${p.faltan} meses que faltan repiten`} el último IPC publicado (${pc(p.g)}). El monto definitivo queda cuando el INDEC publica el último mes.</span></p>`;
   return `<div class="aum"><h3 class="dh3" style="margin-top:0">Cálculo del aumento de ${mn(x.mes)}</h3>
     <p class="sm mut" style="margin:0 0 10px">IPC de cada mes del período:</p>
     <div class="cmeses">${meses.join('')}</div>
-    <div class="cres"><div><span class="sm mut">Nuevo alquiler desde ${mn(x.mes)}${conf?'':' (estimado)'}</span><b>${grande}</b></div><div class="sm mut cres2">+${pc(r)} sobre ${ars(prev)}<br>${lado}</div></div>${nota}</div>`;
+    <div class="cres"><div><span>Alquiler actual</span><b>${ars(prev)}</b></div><i aria-hidden="true">→</i><div><span>Aumento</span><b>+${pc(r)}</b></div><i aria-hidden="true">→</i><div class="cnuevo"><span>Nuevo alquiler desde ${mns(x.mes)} · ${conf?'<span class="ac">confirmado</span>':'estimado'}</span><b>${grande}</b></div></div>${parcial}${nota}</div>`;
 }
 function estadoHtml(t,c){
   let st;
