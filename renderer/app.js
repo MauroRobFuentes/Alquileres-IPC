@@ -221,7 +221,7 @@ function renderDetalle(I){
   const grupos=años.map(y=>{
     const delAño=todosM.filter(([m])=>Math.floor(m/12)===y),idx=delAño.filter(x=>!x[2]).map(([m])=>[m]),n=idx.length,ng=delAño.length-n;
     const cob=idx.filter(([m])=>co[ms(m)]&&co[ms(m)].monto>=montoMes(c,m).monto).length,fac=idx.filter(([m])=>f[ms(m)]).length,deb=dd.meses.filter(m=>m!=='resc'&&Math.floor(m/12)===y).length;
-    const resumen=`<span class="ysum">${n?`${n} ${n===1?'mes':'meses'} · cobrados ${cob}/${n} · facturas ${fac}/${n}`:''}${n&&ng?' · ':''}${ng?`${ng} sin cargo`:''}</span>${deb?`<span class="chip bad">Debe ${deb}</span>`:''}${fac<n?`<span class="chip warn">Faltan ${n-fac}</span>`:''}`;
+    const resumen=`<span class="ysum">${n?`${n} ${n===1?'mes':'meses'}`:''}${n&&ng?' · ':''}${ng?`${ng} sin cargo`:''}</span>${deb?`<span class="chip bad">${deb===1?'Debe 1 mes':`Debe ${deb} meses`}</span>`:''}${fac<n?`<span class="chip warn">${n-fac===1?'Falta 1 factura':`Faltan ${n-fac} facturas`}</span>`:''}${n&&!deb&&fac>=n&&cob>=n?'<span class="chip ok">Todo al día</span>':''}`;
     return `<details class="year" data-y="${y}"${añosAbiertos.has(y)?' open':''}><summary><b>${y}</b>${resumen}</summary>${MHEAD}${delAño.map(x=>x[1]).join('')}</details>`;
   }).join('');
   // Contratos y documentos
@@ -237,10 +237,9 @@ function renderDetalle(I){
   }).join('');
   const sinCtr=docs.filter(d=>!todos.some(cc=>ms(cc.m0)===d.contrato));
   const tabs=[['cobros','Cobros y facturas'],['aumentos','Aumentos'],['contrato',c.prev.length?'Contratos':'Contrato']];
-  const tabCobros=`${meses.length?`<p class="sm mut">${cobrados} de ${meses.length} meses cobrados · ${hechas} con factura · arrastrá un archivo sobre un mes para subir su factura</p>`:''}
-    ${viejos>1?`<p style="margin:8px 0 0"><button type="button" class="link" data-act="cargaInicial" data-id="${id}" style="margin-inline-start:-6px">Marcar los ${viejos} meses anteriores sin registrar como cobrados</button></p>`:''}
+  const tabCobros=`${viejos>1?`<p style="margin:0 0 12px"><button type="button" class="link" data-act="cargaInicial" data-id="${id}" style="margin-inline-start:-6px">Marcar los ${viejos} meses anteriores sin registrar como cobrados</button></p>`:''}
     <div class="months">${extraRow?MHEAD+extraRow:''}${grupos||`<p class="mut" style="padding:20px 0">El contrato empieza en ${mn(c.m0Contrato!=null?c.m0Contrato:c.m0)}: todavía no hay meses para facturar.</p>`}</div>
-    <p class="sm mut" style="margin-top:14px">Las facturas se copian a la carpeta de datos de la app (Ajustes › Abrir carpeta de datos › facturas). Las que quitás o reemplazás quedan en facturas\_quitadas.</p>`;
+    <p class="sm mut" style="margin-top:14px">Para subir una factura también podés arrastrar el archivo sobre su mes. Las facturas se copian a la carpeta de datos de la app (Ajustes › Abrir carpeta de datos › facturas). Las que quitás o reemplazás quedan en facturas\_quitadas.</p>`;
   const tabAum=`<div class="aum">${estadoHtml(t,c)}</div>${c.steps.length>1?historialHtml(c):''}
     ${c.prev.filter(p=>p.m0<c.m0).sort((a,b)=>b.m0-a.m0).map(p=>p.steps.length>1?`<h3 style="font-size:18px;margin:24px 0 4px">Contrato anterior (${mn(p.m0)} – ${mn(p.end-1)})</h3>${historialHtml(p).replace(' open','')}`:'').join('')}`;
   const tabCtr=`<h3 class="dh3">Datos del inquilino</h3>
@@ -491,8 +490,6 @@ function cifrasInq(t,c,dd){
   else out.push(box('Contrato','Sin fin','sin fecha de fin'));
   const av=[];
   if(c.enGracia)av.push(`<span class="chip neu">Sin cargo hasta ${mns(c.gracia.hasta)}${c.gracia.motivo?' · '+esc(c.gracia.motivo):''}</span>`);
-  const ms_=mesesFacturables(c),fa=state.facturas[t.id]||{},faltan=ms_.filter(m=>!fa[ms(m)]).length;
-  if(faltan)av.push(`<span class="chip warn">${faltan===1?'Falta 1 factura':`Faltan ${faltan} facturas`}</span>`);
   return `<div class="cifras">${out.join('')}</div>${av.length?`<div class="chips" style="margin:-8px 0 20px">${av.join('')}</div>`:''}`;
 }
 // Etiquetas de estado para la fila compacta
