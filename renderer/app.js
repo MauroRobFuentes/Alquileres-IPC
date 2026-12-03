@@ -472,16 +472,17 @@ const puedeRenovar=(t,c)=>c.resc==null&&c.end!=null&&!c.renov;
 function calculoAumHtml(c){
   if(c.end!=null&&c.end<=NOW)return '';
   const x=c.pend||c.next;if(!x||x.a==null)return '';
-  const I=index(official,state.ipcManual),prev=c.vig.monto,filas=[];
+  const I=index(official,state.ipcManual),prev=c.vig.monto,meses=[];
   for(let m=x.a+1;m<=x.b;m++){const ok=I.v[m]&&I.v[m-1];
-    filas.push(`<tr><td>${mn(m)}</td><td class="n">${ok?pc(I.v[m]/I.v[m-1]-1)+(I.man.has(m)?' *':''):`<span class="mut">sale a mediados de ${MES[(m+1)%12]}</span>`}</td></tr>`)}
-  let tot;
-  if(c.next&&c.next.exacto)tot=`<tr class="tot"><td>Aumento (${pc(c.next.exacto.r)})</td><td class="n"><b>${ars(c.next.exacto.monto)}</b> <span class="ac sm">confirmado</span></td></tr>`;
-  else{const p=x.proy;tot=(p.parcial!=null?`<tr class="tot"><td>Con lo publicado (${pc(p.parcial)}, ${p.publicados} de ${x.b-x.a})</td><td class="n">${ars(p.montoParcial)}</td></tr>`:'')+
-    `<tr class="tot"><td>Estimado al completar (${pc(p.est)})</td><td class="n"><b>≈ ${ars(p.montoEst)}</b></td></tr>`}
-  const nota=c.next&&c.next.exacto?'':`<p class="sm mut" style="margin-top:8px">Para estimar, ${x.proy.faltan===1?'el mes que falta repite':`los ${x.proy.faltan} meses que faltan repiten`} el último IPC publicado (${pc(x.proy.g)}). El monto definitivo queda cuando el INDEC publica el último mes.</p>`;
-  return `<div class="aum"><h3 class="dh3" style="margin-top:0">Cálculo del aumento de ${mn(x.mes)}</h3><p class="sm mut" style="margin:0 0 6px">Sobre el alquiler actual de ${ars(prev)}, con el IPC de ${mn(x.a+1)} a ${mn(x.b)}.</p>
-    <table class="stack calc"><thead><tr><th>Mes del IPC</th><th class="n">Variación</th></tr></thead><tbody>${filas.join('')}${tot}</tbody></table>${nota}</div>`;
+    meses.push(`<div class="cm${ok?'':' pend'}"${ok?'':` title="El INDEC lo publica a mediados de ${MES[(m+1)%12]}"`}><span>${MES[m%12]}${Math.floor(m/12)!==Math.floor((x.a+1)/12)||m===x.a+1?' '+Math.floor(m/12):''}</span><b>${ok?pc(I.v[m]/I.v[m-1]-1)+(I.man.has(m)?' *':''):'pendiente'}</b>${ok?'':`<small>sale mediados de ${MES[(m+1)%12].slice(0,3)}</small>`}</div>`)}
+  const conf=c.next&&c.next.exacto,p=x.proy;
+  const grande=conf?ars(c.next.exacto.monto):'≈ '+ars(p.montoEst),r=conf?c.next.exacto.r:p.est;
+  const lado=conf?'<span class="ac">confirmado</span>':p.parcial!=null?`con lo publicado (${p.publicados} de ${x.b-x.a}): ${ars(p.montoParcial)} · ${pc(p.parcial)}`:'todavía no se publicó ningún mes del período';
+  const nota=conf?'':`<p class="sm mut" style="margin-top:12px">Para estimar, ${p.faltan===1?'el mes que falta repite':`los ${p.faltan} meses que faltan repiten`} el último IPC publicado (${pc(p.g)}). El monto definitivo queda cuando el INDEC publica el último mes.</p>`;
+  return `<div class="aum"><h3 class="dh3" style="margin-top:0">Cálculo del aumento de ${mn(x.mes)}</h3>
+    <p class="sm mut" style="margin:0 0 10px">IPC de cada mes del período:</p>
+    <div class="cmeses">${meses.join('')}</div>
+    <div class="cres"><div><span class="sm mut">Nuevo alquiler desde ${mn(x.mes)}${conf?'':' (estimado)'}</span><b>${grande}</b></div><div class="sm mut cres2">+${pc(r)} sobre ${ars(prev)}<br>${lado}</div></div>${nota}</div>`;
 }
 function estadoHtml(t,c){
   let st;
