@@ -250,7 +250,9 @@ function renderDetalle(I){
   // Contratos y documentos
   const docs=(state.docs[t.id]||[]).slice().sort((a,b)=>(b.contrato||'').localeCompare(a.contrato||'')||b.subido.localeCompare(a.subido));
   const todos=[c,...c.prev].sort((a,b)=>b.m0-a.m0);
-  const contratos=todos.map(cc=>{
+  const docsHtml=k=>{const dl=docs.filter(d=>d.contrato===k);return `<div class="docs docdrop" data-contrato="${k}">${dl.map(d=>`<div class="doc"><span class="fchip">${FICON}<span title="${esc(d.nombre)}">${esc(d.nombre)}</span><small>${fsize(d.bytes)}${d.subido?' · '+esc(d.subido):''}</small></span>${faltanArchivos['doc:'+d.archivo]?'<span class="missing-file">El archivo ya no está en la carpeta</span>':''}<span class="mbtns"><button class="link" type="button" data-doc="abrir" data-did="${esc(d.id)}">Abrir</button><button class="link" type="button" data-doc="carpeta" data-did="${esc(d.id)}">Ver en carpeta</button><button class="link danger" type="button" data-doc="quitar" data-did="${esc(d.id)}">Quitar</button></span></div>`).join('')}
+        <p class="docadd">${dl.length?'':'<span class="mut sm">Arrastrá acá el contrato firmado (PDF o imagen) o </span>'}<button type="button" class="link" data-doc="subir" data-contrato="${k}">${dl.length?'Adjuntar otro documento':'adjuntá un documento'}</button></p></div>`};
+  const contratos=todos.filter(cc=>cc!==c).map(cc=>{
     const k=ms(cc.m0),dl=docs.filter(d=>d.contrato===k);
     return `<div class="ctr"><div class="ctrh"><b>${cc===c?'Contrato actual':(cc.gracia?cc.gracia.desde:cc.m0)>NOW?'Próximo contrato':'Contrato anterior'}</b><span class="mut sm">${mn(cc.gracia?cc.gracia.desde:cc.m0)} – ${cc.end!=null?mn(cc.end-1):'sin fecha de fin'}</span></div>
       ${cc.gracia?`<p class="sm">Sin cargo de ${mn(cc.gracia.desde)} a ${mn(cc.gracia.hasta)}${cc.gracia.motivo?' ('+esc(cc.gracia.motivo)+')':''}.</p>`:''}
@@ -265,13 +267,13 @@ function renderDetalle(I){
     <p class="sm mut" style="margin-top:14px">Para subir una factura también podés arrastrar el archivo sobre su mes. Las facturas se copian a la carpeta de datos de la app (Ajustes › Abrir carpeta de datos › facturas). Las que quitás o reemplazás quedan en facturas\_quitadas.</p>`;
   const tabAum=`${calculoAumHtml(c)}${c.steps.length>1?historialHtml(c):calculoAumHtml(c)?'':'<p class="mut">Todavía no hubo aumentos en este contrato.</p>'}
     ${c.prev.filter(p=>p.m0<c.m0).sort((a,b)=>b.m0-a.m0).map(p=>p.steps.length>1?`<h3 style="font-size:18px;margin:24px 0 4px">Contrato anterior (${mn(p.m0)} – ${mn(p.end-1)})</h3>${historialHtml(p).replace(' open','')}`:'').join('')}`;
-  const tabCtr=`<h3 class="dh3">Datos del inquilino</h3>
-    <dl class="ficha"><dt>Nombre</dt><dd>${esc(t.nombre)}</dd><dt>DNI / CUIT</dt><dd>${esc(t.doc||'—')}</dd><dt>Local</dt><dd>${esc(t.local||'—')}</dd><dt>Nombre para facturas</dt><dd>${esc(t.corto||t.nombre)}</dd>${t.notas?`<dt>Notas</dt><dd>${esc(t.notas)}</dd>`:''}</dl>
-    <h3 class="dh3">${c.prev.length?'Contratos y documentos':'Contrato y documentos'}</h3>
-    ${contratos}
+  const tabCtr=`${lineaContrato(t,c)}
+    <dl class="ficha">${c.gracia?`<dt>Sin cargo</dt><dd>${mn(c.gracia.desde)} a ${mn(c.gracia.hasta)}${c.gracia.motivo?' · '+esc(c.gracia.motivo):''}</dd>`:''}<dt>Alquiler inicial</dt><dd>${ars(c.steps[0].monto)}${c.gracia?' desde '+mn(c.m0):''}</dd><dt>Aumentos</dt><dd>cada ${c.p} ${c.p===1?'mes':'meses'} por IPC, ${+t.rezago===2?'hasta dos meses antes':'hasta el mes anterior'}</dd><dt>Vencimiento</dt><dd>el ${state.prefs.avisos.diaVenc} de cada mes</dd><dt>Factura a nombre de</dt><dd>${esc(t.corto||t.nombre)}</dd>${t.notas?`<dt>Notas</dt><dd>${esc(t.notas)}</dd>`:''}</dl>
+    <h3 class="dh3">Documentos</h3>${docsHtml(ms(c.m0))}
+    ${contratos?`<h3 class="dh3" style="margin-top:26px">${c.renov?'Otros contratos':'Contratos anteriores'}</h3>${contratos}`:''}
     ${sinCtr.length?`<p class="sm mut">Otros documentos: ${sinCtr.map(d=>esc(d.nombre)).join(', ')}</p>`:''}
     <p class="sm mut" style="margin-top:10px">Los documentos se copian a la carpeta de datos de la app (Ajustes › Abrir carpeta de datos › contratos). Los que quitás quedan en contratos\_quitados.</p>
-    <div class="acts" style="margin-top:16px"><button class="link" type="button" data-act="edit" data-id="${id}">Editar inquilino</button>${c.renov?`<button class="link" type="button" data-act="desrenovar" data-id="${id}">Deshacer renovación</button>`:c.resc==null?`${c.end!=null?`<button class="link" type="button" data-act="renovar" data-id="${id}">Renovar contrato</button>`:''}<button class="link danger" type="button" data-act="rescindir" data-id="${id}">Rescindir contrato</button>`:`<button class="link" type="button" data-act="desrescindir" data-id="${id}">Deshacer rescisión</button>`}<button class="link danger" type="button" data-act="del" data-id="${id}">Eliminar inquilino</button></div>`;
+    <div class="ctracts"><button type="button" data-act="edit" data-id="${id}">Editar</button>${c.renov?`<button type="button" data-act="desrenovar" data-id="${id}">Deshacer renovación</button>`:c.resc==null?`${c.end!=null?`<button type="button" data-act="renovar" data-id="${id}">Renovar contrato</button>`:''}<button type="button" data-act="rescindir" data-id="${id}">Rescindir</button>`:`<button type="button" data-act="desrescindir" data-id="${id}">Deshacer rescisión</button>`}<span class="sp"></span><button type="button" class="del" data-act="del" data-id="${id}">Eliminar inquilino</button></div>`;
   box.innerHTML=`<div class="band"><div class="wrap">
     <button type="button" class="back" data-act="volver"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg>Volver a inquilinos</button>
     <div class="dhead"><h2>${esc(t.nombre)}</h2><p class="sm mut">${[t.doc,t.local].filter(Boolean).map(esc).join(' · ')||'&nbsp;'}</p></div>
@@ -469,6 +471,24 @@ $('#vistaDetalle').addEventListener('drop',async e=>{
 window.addEventListener('dragover',e=>e.preventDefault());window.addEventListener('drop',e=>e.preventDefault());
 const puedeRenovar=(t,c)=>c.resc==null&&c.end!=null&&!c.renov;
 // Detalle del próximo aumento: mes por mes del IPC que se usa (lo que la tarjeta de arriba no muestra)
+// Línea de tiempo del contrato actual: aumentos aplicados (●), próximos (○), período sin cargo y "hoy"
+function lineaContrato(t,c){
+  const ini=c.gracia?c.gracia.desde:c.m0,finC=c.resc!=null?c.resc+1:c.end,fin=finC!=null?finC:Math.max(NOW+12,c.m0+c.p*3),tot=Math.max(1,fin-ini);
+  const X=m=>Math.max(0,Math.min(100,(m-ini)/tot*100));
+  const aplicados=new Map(c.steps.slice(1).map(s=>[s.desde,s]));
+  const marcas=[];for(let m=c.m0+c.p;m<fin;m+=c.p){const s=aplicados.get(m);
+    marcas.push(s?`<i class="mk" style="left:${X(m)}%" title="${esc(`Aumento de ${mn(m)}: ${ars(s.monto)} (+${pc(s.r)})`)}"></i>`:`<i class="mk f" style="left:${X(m)}%" title="${esc(`Aumento de ${mn(m)}${c.pend&&c.pend.mes===m?' (esperando IPC)':''}`)}"></i>`)}
+  const hoyX=X(NOW+(new Date().getDate()-1)/30),prox=c.pend?c.pend.mes:c.next?c.next.mes:null;
+  const etq=[[0,mns(ini),'ini'],[100,finC!=null?mns(finC-1):'sin fin','fin']];
+  if(NOW>=ini&&NOW<fin)etq.push([hoyX,'hoy','hoy']);
+  if(prox!=null&&X(prox)-hoyX>9&&100-X(prox)>9)etq.push([X(prox),mns(prox),'']);
+  const quedan=finC!=null&&finC>NOW?finC-NOW:null;
+  const pie=[c.futuro?`empieza en ${mn(ini)}`:quedan!=null?`quedan ${quedan} ${quedan===1?'mes':'meses'}`:finC!=null?'terminado':'sin fecha de fin',
+    c.resc!=null?`<span class="no">rescindido: último mes ${mns(c.resc)}</span>`:'',c.renov?`<span class="ac">renovado desde ${mns(c.renov.m0)}</span>`:''].filter(Boolean).join(' · ');
+  return `<h3 class="dh3" style="margin-top:0">Contrato actual · ${mn(ini)} – ${finC!=null?mn(finC-1):'sin fecha de fin'}${finC!=null?` <span class="mut sm">(${finC-ini} meses)</span>`:''}</h3>
+    <div class="tlinea"><div class="ln"></div>${c.gracia?`<div class="gr" style="left:0;width:${X(c.gracia.hasta+1)}%" title="Sin cargo"></div>`:''}<div class="dn" style="left:${c.gracia?X(c.gracia.hasta+1):0}%;width:${c.futuro||(c.gracia&&NOW<=c.gracia.hasta)?0:Math.max(0,hoyX-(c.gracia?X(c.gracia.hasta+1):0))}%"></div>${marcas.join('')}${NOW>=ini&&NOW<fin?`<i class="hoy" style="left:${hoyX}%"></i>`:''}${etq.map(([x,l,k])=>`<small class="${k}" style="left:${x}%">${l}</small>`).join('')}</div>
+    <p class="tley"><span><i class="mk"></i> aumentos aplicados</span><span><i class="mk f"></i> próximos aumentos</span>${c.gracia?'<span><i class="grl"></i> sin cargo</span>':''}<span class="tq">${pie}</span></p>`;
+}
 function calculoAumHtml(c){
   if(c.end!=null&&c.end<=NOW)return '';
   const x=c.pend||c.next;if(!x||x.a==null)return '';

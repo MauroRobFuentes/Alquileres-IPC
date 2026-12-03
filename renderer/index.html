@@ -185,6 +185,20 @@ details.year[open]>summary .chip{display:none}
 .dh3{font-size:18px;margin:6px 0 10px}
 .ficha{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 18px;margin:0 0 22px;font-size:15px}.ficha dt{color:var(--mut)}.ficha dd{margin:0}
 .ctr{border:1px solid var(--rule);border-radius:10px;padding:14px 16px;margin-bottom:12px}
+.tlinea{position:relative;height:58px;margin:14px 6px 0;max-width:860px}
+.tlinea .ln,.tlinea .dn,.tlinea .gr{position:absolute;top:22px;height:5px;border-radius:3px}
+.tlinea .ln{left:0;right:0;background:var(--rule)}.tlinea .dn{left:0;background:var(--blue);opacity:.65}.tlinea .gr{background:repeating-linear-gradient(135deg,var(--mut) 0 4px,transparent 4px 8px);opacity:.7;z-index:1}
+.tlinea .mk{position:absolute;top:18px;z-index:2}
+.mk{display:inline-block;width:13px;height:13px;border-radius:50%;background:var(--blue);transform:translateX(-50%);border:2px solid var(--bg);box-sizing:border-box}
+.mk.f{background:var(--bg);border:2px solid var(--blue)}
+.tlinea .hoy{position:absolute;top:8px;height:33px;width:2px;background:var(--amb);transform:translateX(-50%);z-index:3}
+.tlinea small{position:absolute;top:40px;font-size:13px;color:var(--mut);transform:translateX(-50%);white-space:nowrap}
+.tlinea small.ini{transform:none}.tlinea small.fin{transform:translateX(-100%)}.tlinea small.hoy{color:var(--amb);background:none;width:auto;height:auto;top:40px}
+.tley{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;color:var(--mut);margin:4px 0 20px;max-width:872px}.tley .mk{transform:none;vertical-align:-2px;width:11px;height:11px}.tley .tq{margin-left:auto}
+.tley .grl{display:inline-block;width:16px;height:5px;border-radius:3px;background:repeating-linear-gradient(135deg,var(--mut) 0 4px,transparent 4px 8px);opacity:.7;vertical-align:2px}
+.docadd{margin:6px 0 0}.docs .doc+.docadd{margin-top:10px}
+.ctracts{display:flex;flex-wrap:wrap;gap:8px;margin-top:26px;padding-top:16px;border-top:1px solid var(--rule)}.ctracts .sp{flex:1}
+.ctracts button{min-height:38px;font-size:14px;padding:0 14px}.ctracts .del{color:var(--red);border-color:color-mix(in srgb,var(--red) 45%,transparent)}.ctracts .del:hover{background:var(--red-bg)}
 .ctrh{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}
 .docs{margin-top:10px;padding:10px;border:1px dashed var(--rule);border-radius:8px}
 .docs.drag{background:var(--blue-bg);border-color:var(--blue)}
