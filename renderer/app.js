@@ -263,7 +263,7 @@ function renderDetalle(I){
   const tabCobros=`${viejos>1?`<p style="margin:0 0 12px"><button type="button" class="link" data-act="cargaInicial" data-id="${id}" style="margin-inline-start:-6px">Marcar los ${viejos} meses anteriores sin registrar como cobrados</button></p>`:''}
     <div class="months">${extraRow?MHEAD+extraRow:''}${grupos||`<p class="mut" style="padding:20px 0">El contrato empieza en ${mn(c.m0Contrato!=null?c.m0Contrato:c.m0)}: todavía no hay meses para facturar.</p>`}</div>
     <p class="sm mut" style="margin-top:14px">Para subir una factura también podés arrastrar el archivo sobre su mes. Las facturas se copian a la carpeta de datos de la app (Ajustes › Abrir carpeta de datos › facturas). Las que quitás o reemplazás quedan en facturas\_quitadas.</p>`;
-  const tabAum=`<div class="aum">${estadoHtml(t,c)}</div>${c.steps.length>1?historialHtml(c):''}
+  const tabAum=`${calculoAumHtml(c)}${c.steps.length>1?historialHtml(c):calculoAumHtml(c)?'':'<p class="mut">Todavía no hubo aumentos en este contrato.</p>'}
     ${c.prev.filter(p=>p.m0<c.m0).sort((a,b)=>b.m0-a.m0).map(p=>p.steps.length>1?`<h3 style="font-size:18px;margin:24px 0 4px">Contrato anterior (${mn(p.m0)} – ${mn(p.end-1)})</h3>${historialHtml(p).replace(' open','')}`:'').join('')}`;
   const tabCtr=`<h3 class="dh3">Datos del inquilino</h3>
     <dl class="ficha"><dt>Nombre</dt><dd>${esc(t.nombre)}</dd><dt>DNI / CUIT</dt><dd>${esc(t.doc||'—')}</dd><dt>Local</dt><dd>${esc(t.local||'—')}</dd><dt>Nombre para facturas</dt><dd>${esc(t.corto||t.nombre)}</dd>${t.notas?`<dt>Notas</dt><dd>${esc(t.notas)}</dd>`:''}</dl>
@@ -468,6 +468,21 @@ $('#vistaDetalle').addEventListener('drop',async e=>{
 });
 window.addEventListener('dragover',e=>e.preventDefault());window.addEventListener('drop',e=>e.preventDefault());
 const puedeRenovar=(t,c)=>c.resc==null&&c.end!=null&&!c.renov;
+// Detalle del próximo aumento: mes por mes del IPC que se usa (lo que la tarjeta de arriba no muestra)
+function calculoAumHtml(c){
+  if(c.end!=null&&c.end<=NOW)return '';
+  const x=c.pend||c.next;if(!x||x.a==null)return '';
+  const I=index(official,state.ipcManual),prev=c.vig.monto,filas=[];
+  for(let m=x.a+1;m<=x.b;m++){const ok=I.v[m]&&I.v[m-1];
+    filas.push(`<tr><td>${mn(m)}</td><td class="n">${ok?pc(I.v[m]/I.v[m-1]-1)+(I.man.has(m)?' *':''):`<span class="mut">sale a mediados de ${MES[(m+1)%12]}</span>`}</td></tr>`)}
+  let tot;
+  if(c.next&&c.next.exacto)tot=`<tr class="tot"><td>Aumento (${pc(c.next.exacto.r)})</td><td class="n"><b>${ars(c.next.exacto.monto)}</b> <span class="ac sm">confirmado</span></td></tr>`;
+  else{const p=x.proy;tot=(p.parcial!=null?`<tr class="tot"><td>Con lo publicado (${pc(p.parcial)}, ${p.publicados} de ${x.b-x.a})</td><td class="n">${ars(p.montoParcial)}</td></tr>`:'')+
+    `<tr class="tot"><td>Estimado al completar (${pc(p.est)})</td><td class="n"><b>≈ ${ars(p.montoEst)}</b></td></tr>`}
+  const nota=c.next&&c.next.exacto?'':`<p class="sm mut" style="margin-top:8px">Para estimar, ${x.proy.faltan===1?'el mes que falta repite':`los ${x.proy.faltan} meses que faltan repiten`} el último IPC publicado (${pc(x.proy.g)}). El monto definitivo queda cuando el INDEC publica el último mes.</p>`;
+  return `<div class="aum"><h3 class="dh3" style="margin-top:0">Cálculo del aumento de ${mn(x.mes)}</h3><p class="sm mut" style="margin:0 0 6px">Sobre el alquiler actual de ${ars(prev)}, con el IPC de ${mn(x.a+1)} a ${mn(x.b)}.</p>
+    <table class="stack calc"><thead><tr><th>Mes del IPC</th><th class="n">Variación</th></tr></thead><tbody>${filas.join('')}${tot}</tbody></table>${nota}</div>`;
+}
 function estadoHtml(t,c){
   let st;
   if(c.futuro)st=`<p class="note e">El contrato empieza en ${mn(c.m0)}.</p>`;
@@ -506,7 +521,7 @@ function cifrasInq(t,c,dd){
     out.push(box('Saldo pendiente',ars(dd.total),dd.meses.length===1?(nums.length?'debe '+mns(nums[0]):'debe el mes extra'):`${dd.meses.length} meses · desde ${mns(desde)}`,'var(--red)'))}
   else out.push(box('Saldo pendiente','$ 0',mesesFacturables(c).length?'cobros al día':'sin meses a cobrar','',mesesFacturables(c).length?'var(--ok)':''));
   if(c.end!=null&&c.end<=NOW)out.push(box('Próximo aumento','—','contrato terminado'));
-  else if(c.pend)out.push(box('Próximo aumento',c.pend.proy?'≈ '+ars(c.pend.proy.montoEst):'Pendiente',`${mns(c.pend.mes)} · falta el IPC de ${MES[c.pend.falta%12]}`,'','var(--red)'));
+  else if(c.pend)out.push(box('Próximo aumento',c.pend.proy?'≈ '+ars(c.pend.proy.montoEst):'Pendiente',`${mns(c.pend.mes)} · esperando el IPC de ${MES[c.pend.falta%12]}`));
   else if(c.next&&c.next.exacto)out.push(box('Próximo aumento',ars(c.next.exacto.monto),`${mns(c.next.mes)} · +${pc(c.next.exacto.r)} · confirmado`,'','var(--blue)'));
   else if(c.next)out.push(box('Próximo aumento','≈ '+ars(c.next.proy.montoEst),`${mns(c.next.mes)} · +${pc(c.next.proy.est)} estimado`));
   else out.push(box('Próximo aumento','—','no hay más dentro del contrato'));
