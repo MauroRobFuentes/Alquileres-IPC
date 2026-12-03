@@ -306,10 +306,10 @@ function abrirRenov(t){
 function rnSugerir(fijar){
   const t=state.inquilinos.find(q=>q.id===renovT),m=mi($('#rnInicio').value);if(!t||m==null)return;
   const sg=sugerido(t,m);$('#rnSug').textContent=`Sugerido para ${mn(m)}: ${ars(sg.monto)} (${sg.txt}).`;
-  if(fijar)$('#rnMonto').value=String(sg.monto);$('#rnSug').dataset.monto=String(sg.monto);
+  if(fijar)$('#rnMonto').value=miles(sg.monto);$('#rnSug').dataset.monto=String(sg.monto);
 }
 $('#rnInicio').addEventListener('change',()=>rnSugerir(true));
-$('#rnUsarSug').addEventListener('click',()=>{$('#rnMonto').value=$('#rnSug').dataset.monto||''});
+$('#rnUsarSug').addEventListener('click',()=>{$('#rnMonto').value=miles($('#rnSug').dataset.monto||'')});
 $('#rnCancel').addEventListener('click',()=>{$('#mRenov').hidden=true});
 $('#rnForm').addEventListener('submit',e=>{
   e.preventDefault();const i=state.inquilinos.findIndex(q=>q.id===renovT);if(i<0)return;
@@ -378,12 +378,17 @@ $('#vistaDetalle').addEventListener('click',async e=>{
 });
 // ---- Cobros ----
 let cobEdit=null;
+// Montos con punto de miles mientras se escriben (548656 → 548.656); la coma queda para decimales
+function miles(v){const s=String(v??'').replace(/\./g,'').replace(/[^\d,]/g,'');if(!s)return '';const [e,...d]=s.split(',');const ent=(e.replace(/^0+(?=\d)/,'')||'0').replace(/\B(?=(\d{3})+(?!\d))/g,'.');return d.length?ent+','+d.join('').slice(0,2):ent}
+for(const id of ['cobMonto','fMonto','rnMonto']){const el=document.getElementById(id);if(!el)continue;el.addEventListener('input',()=>{
+  const pos=el.selectionStart??el.value.length,antes=el.value.slice(0,pos).replace(/[^\d,]/g,'').length,nuevo=miles(el.value);if(nuevo===el.value)return;el.value=nuevo;
+  let k=0,i=0;while(i<nuevo.length&&k<antes){if(/[\d,]/.test(nuevo[i]))k++;i++}try{el.setSelectionRange(i,i)}catch(e){}})}
 function abrirCobro(tid,ym){
   const t=state.inquilinos.find(q=>q.id===tid);if(!t)return;
   const c=calcT(t,index(official,state.ipcManual),NOW),esp=ym==='resc'?extraResc(c):montoMes(c,mi(ym)).monto,x=(state.cobros[tid]||{})[ym];
   cobEdit={tid,ym,esp};
   $('#cobTitle').textContent=ym==='resc'?'Cobro del mes extra por rescisión':`Cobro de ${mn(mi(ym))}`;$('#cobEsp').textContent=`${t.nombre} · corresponde ${ars(esp)}`;
-  $('#cobMonto').value=String(x?x.monto:esp);$('#cobFecha').value=x?x.fecha:hoy();$('#cobForma').value=x&&x.forma?x.forma:(ultimaForma(tid)||'Transferencia');$('#cobNota').value=x?x.nota:'';
+  $('#cobMonto').value=miles(x?x.monto:esp);$('#cobFecha').value=x?x.fecha:hoy();$('#cobForma').value=x&&x.forma?x.forma:(ultimaForma(tid)||'Transferencia');$('#cobNota').value=x?x.nota:'';
   if(![...$('#cobForma').options].some(o=>o.value===$('#cobForma').value))$('#cobForma').value='Otra';
   $('#cobQuitar').hidden=!x;$('#cobErr').textContent='';$('#mCobro').hidden=false;$('#cobMonto').focus();$('#cobMonto').select();
 }
@@ -536,7 +541,7 @@ $('#fCorto').addEventListener('input',cortoEj);$('#fNombre').addEventListener('i
 function docCheck(){const x=$('#fDoc').value.replace(/\D/g,'');$('#docWarn').textContent=!x?'':x.length===11?(cuitOk(x)?'':'El CUIT no parece válido (dígito verificador).'):(x.length===7||x.length===8)?'':'Un DNI tiene 7 u 8 dígitos y un CUIT 11.'}
 function openForm(t){
   editing=t?t.id:null;const rv=t&&calcT(t,index(official,state.ipcManual),NOW).renov;$('#formTitle').textContent=t?(rv?`Editar inquilino (contrato nuevo desde ${mn(rv.m0)})`:'Editar inquilino'):'Nuevo inquilino';
-  $('#fNombre').value=t?t.nombre:'';$('#fDoc').value=t?t.doc||'':'';$('#fLocal').value=t?t.local||'':'';$('#fMonto').value=t?t.monto:'';
+  $('#fNombre').value=t?t.nombre:'';$('#fDoc').value=t?t.doc||'':'';$('#fLocal').value=t?t.local||'':'';$('#fMonto').value=t?miles(t.monto):'';
   $('#fInicio').value=t?t.inicio:ms(NOW);$('#fPeriodo').value=String(t?t.periodo:4);$('#fDur').value=t?String(t.duracion??36):'36';$('#fRez').value=String(t?t.rezago||1:1);$('#fNotas').value=t?t.notas||'':'';$('#fGracia').checked=!!(t&&t.sinCargo);$('#fGraciaHasta').value=t&&t.sinCargo?t.sinCargo.hasta:'';$('#fGraciaMotivo').value=t&&t.sinCargo?t.sinCargo.motivo||'':'';$('#graciaBox').hidden=!$('#fGracia').checked;$('#fCorto').value=t?t.corto||'':'';cortoEj();
   $('#formErr').textContent='';docCheck();$('#mForm').hidden=false;$('#fNombre').focus();
 }

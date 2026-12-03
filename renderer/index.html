@@ -19,21 +19,21 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,serif;overflow-x:clip;font-variant-numeric:tabular-nums}
 .band{padding:clamp(22px,3.5vw,48px) max(5vw,16px)}
 .wrap{max-width:1240px;margin:0 auto}
-h1{font-size:clamp(26px,3.4vw,34px);line-height:1.05;margin:0;font-weight:600;text-wrap:balance}
+h1{font-size:clamp(22px,2.4vw,26px);line-height:1.05;margin:0;font-weight:600;text-wrap:balance}
 h2{font-size:24px;line-height:1.2;margin:0 0 14px;font-weight:600}
 p{margin:0}
 a{color:var(--blue)}
 .mut{color:var(--mut)}.sm{font-size:14px}
 .top{border-bottom:1px solid var(--rule)}
-.tophead{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between}
-#ipcLine{margin-top:10px;font-size:15px}
+.tophead{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;justify-content:space-between}
+#ipcLine{margin-top:2px;font-size:14px}
 button,.btn{font:inherit;font-size:15px;min-height:44px;padding:0 18px;border-radius:6px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer}
 button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .pri{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
 .danger{color:var(--red)}
 .link{border:0;background:none;padding:0 6px;color:var(--blue);min-height:36px}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
-.top.band{padding-top:20px;padding-bottom:18px}
+.top.band{padding-top:12px;padding-bottom:12px}
 .fig1 b{display:block;font-size:clamp(22px,2.6vw,28px);line-height:1.2;font-weight:600}
 .fig1>span{font-size:14px;color:var(--mut)}
 .cal{display:grid;border-top:1px solid var(--ink);overflow-x:auto}
@@ -129,10 +129,10 @@ kbd{font:inherit;font-size:13px;padding:1px 6px;border:1px solid var(--rule);bor
 .listbar{display:flex;gap:8px;flex-wrap:wrap}.listbar input{width:240px}.listbar select{width:auto}
 @media(max-width:600px){.listbar,.listbar input{width:100%}.listbar select{flex:1}}
 .fig{position:relative}.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}.chart{min-height:260px}.chart svg .gl{stroke:var(--rule);stroke-width:1}.chart svg .ax{fill:var(--mut);font-size:12px;font-family:inherit}.chart svg .vl{fill:var(--ink);font-size:12px;font-weight:600;font-family:inherit}
-.chart svg .b1{fill:var(--rule)}.chart svg .b2{fill:var(--ok)}.chart svg .b3{fill:var(--blue);opacity:.55}
+.chart svg .b1{fill:var(--mut);opacity:.4}.chart svg .b2{fill:var(--ok)}.chart svg .b3{fill:var(--blue);opacity:.55}
 .reshead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 .yearnav{display:flex;align-items:center;gap:10px}.yearnav b{font-size:20px;min-width:56px;text-align:center}.yearnav button{min-width:44px;padding:0;font-size:20px}
-.legend2{display:flex;gap:18px;margin:18px 0 4px;font-size:14px;color:var(--mut)}.legend2 i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}.legend2 .l1{background:var(--rule)}.legend2 .l2{background:var(--ok)}
+.legend2{display:flex;gap:18px;margin:18px 0 4px;font-size:14px;color:var(--mut)}.legend2 i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}.legend2 .l1{background:var(--mut);opacity:.4}.legend2 .l2{background:var(--ok)}
 tr.tot td{font-weight:600;border-top:2px solid var(--ink)}
 .dtabs{display:inline-flex;gap:2px;padding:4px;background:var(--panel);border:1px solid var(--rule);border-radius:10px;margin:6px 0 20px;max-width:100%;overflow-x:auto}
 .dtabs{scrollbar-width:none}.dtabs::-webkit-scrollbar{display:none}
@@ -201,9 +201,12 @@ details.year[open]>summary .chip{display:none}
 @media(max-width:860px){.mrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px;grid-template-areas:"mes cob mas" "mon fac mas" "acc acc acc";padding:10px 8px}.c-acc{justify-self:start}.c-gra{grid-column:2/4}.mrow.mhead{display:none}}
 .ipct tbody tr{cursor:pointer}.ipct tbody tr:hover td{background:var(--panel)}
 .ipct a{white-space:nowrap}
+#panel-ipc .wrap>p,#panel-ipc .wrap>details,#panel-ipc .revbox{max-width:820px}
+.ipcgrid{display:grid;gap:18px 40px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:1150px){.ipcgrid{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}.ipcchart{position:sticky;top:12px}.ipcchart .chart{min-height:340px}}
 .ipct .soon{color:var(--mut);font-size:13px}
 @media(max-width:700px){
-  .top h1{font-size:30px}.top.band{padding-top:18px;padding-bottom:16px}.hbtns button{padding:0 10px}
+  .top h1{font-size:24px}.top.band{padding-top:12px;padding-bottom:12px}.hbtns button{padding:0 10px}
   .tabs{position:fixed;top:auto;bottom:0;left:0;right:0;border-bottom:0;border-top:1px solid var(--rule);padding:0 0 env(safe-area-inset-bottom)}
   .tabrow{justify-content:space-around;gap:0;overflow:visible}
   .tabs button{flex:1;flex-direction:column;gap:2px;font-size:11px;min-height:58px;padding:6px 2px;border-bottom:0;border-top:3px solid transparent}
@@ -303,13 +306,15 @@ pre,.scroll{overflow-x:auto}
 </section>
 
 <section class="panel" id="panel-ipc" role="tabpanel" aria-labelledby="tab-ipc" hidden>
-  <div class="band"><div class="wrap narrow">
+  <div class="band"><div class="wrap">
     <div class="note p revbox" id="ipcRev" hidden></div>
     <h2>IPC mes a mes</h2>
     <p class="sm mut" style="margin-bottom:14px">IPC Nivel General, total nacional (INDEC, base diciembre 2016 = 100). Tocá un mes para abrir su informe oficial y verificar el dato.</p>
-    <div class="fig chart" style="margin-bottom:18px"><svg id="ipcChart" role="img" aria-label="Variación mensual del IPC en los últimos 24 meses"></svg></div>
-    <div class="scroll"><table id="ipcTable" class="ipct"></table></div>
-    <p style="margin-top:10px"><button type="button" class="link" id="btnMasIpc">Ver más meses</button></p>
+    <div class="ipcgrid">
+    <div class="ipcchart"><div class="fig chart"><svg id="ipcChart" role="img" aria-label="Variación mensual del IPC en los últimos 24 meses"></svg></div></div>
+    <div><div class="scroll"><table id="ipcTable" class="ipct"></table></div>
+    <p style="margin-top:10px"><button type="button" class="link" id="btnMasIpc">Ver más meses</button></p></div>
+    </div>
     <details style="margin-top:18px"><summary>Cargar un mes a mano</summary>
       <p class="sm mut">Solo si necesitás un dato antes de que la app lo traiga. Cuando llega el oficial, reemplaza al tuyo.</p>
       <form id="manForm" class="g2" style="align-items:end">
