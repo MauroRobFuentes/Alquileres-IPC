@@ -90,18 +90,16 @@ function serieIncluida() {
 async function fetchIpc() {
   const prev = readJSON(IPC_FILE()) || {};
   let serie = null, fuente = '', errores = [];
-  try {
-    const res = await net.fetch(IPC_URL, { headers: { 'Accept': 'text/csv' } });
-    if (!res.ok) throw new Error('datos.gob.ar respondió ' + res.status);
-    serie = parseIpcCsv(await res.text()); fuente = 'INDEC vía apis.datos.gob.ar';
-  } catch (e) { errores.push(String(e.message || e)); }
-  if (!serie) {
-    try {
-      const res = await net.fetch(INDEC_CSV_URL);
-      if (!res.ok) throw new Error('indec.gob.ar respondió ' + res.status);
-      serie = parseIndecCsv(Buffer.from(await res.arrayBuffer())); fuente = 'INDEC (serie_ipc_divisiones.csv)';
-    } catch (e) { errores.push(String(e.message || e)); }
-  }
+  // Se consultan las dos fuentes a la vez: la API de datos.gob.ar suele tardar unos días en sumar el mes que
+  // el INDEC ya publicó en su propio archivo. Se usa la serie con más meses (a igualdad, la de la API).
+  const [api, indec] = await Promise.all([
+    (async () => { try { const res = await net.fetch(IPC_URL, { headers: { 'Accept': 'text/csv' } }); if (!res.ok) throw new Error('datos.gob.ar respondió ' + res.status); return parseIpcCsv(await res.text()); } catch (e) { errores.push(String(e.message || e)); return null; } })(),
+    (async () => { try { const res = await net.fetch(INDEC_CSV_URL); if (!res.ok) throw new Error('indec.gob.ar respondió ' + res.status); return parseIndecCsv(Buffer.from(await res.arrayBuffer())); } catch (e) { errores.push(String(e.message || e)); return null; } })(),
+  ]);
+  const largo = x => x && x.start === '2016-12' && Array.isArray(x.v) ? x.v.length : -1;
+  if (largo(indec) > largo(api)) { serie = indec; fuente = 'INDEC (serie_ipc_divisiones.csv)'; }
+  else if (api) { serie = api; fuente = 'INDEC vía apis.datos.gob.ar'; }
+  else if (indec) { serie = indec; fuente = 'INDEC (serie_ipc_divisiones.csv)'; }
   let informes = prev.informes || {};
   try {
     const res = await net.fetch(INFORMES_URL);
