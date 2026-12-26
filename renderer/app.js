@@ -363,8 +363,16 @@ $('#rsForm').addEventListener('submit',e=>{
   const t=state.inquilinos[i],c=calcT(t,index(official,state.ipcManual),NOW),m=mi($('#rsUltimo').value);
   if(m==null||m<c.m0){$('#rsErr').textContent=`Elegí un mes desde ${mn(c.m0)}.`;return}
   if(c.end!=null&&m>=c.end){$('#rsErr').textContent=`El último mes del contrato es ${mn(c.end-1)}: elegí ese o uno anterior.`;return}
-  state.inquilinos[i]={...t,rescision:{ultimo:ms(m),registrada:hoy()}};$('#mResc').hidden=true;save();render();
-  toast(`Contrato rescindido: último mes ${mn(m)}`,()=>{const j=state.inquilinos.findIndex(q=>q.id===t.id);if(j>=0){const x={...state.inquilinos[j]};delete x.rescision;state.inquilinos[j]=x;save();render()}});
+  const aplicar=()=>{
+    const k=state.inquilinos.findIndex(q=>q.id===t.id);if(k<0)return;
+    state.inquilinos[k]={...state.inquilinos[k],rescision:{ultimo:ms(m),registrada:hoy()}};$('#mResc').hidden=true;save();render();
+    toast(`Contrato rescindido: último mes ${mn(m)}`,()=>{const j=state.inquilinos.findIndex(q=>q.id===t.id);if(j>=0){const x={...state.inquilinos[j]};delete x.rescision;state.inquilinos[j]=x;save();render()}});
+  };
+  // Aviso si ya hay cobros de meses posteriores: dejan de verse y de contarse en el Resumen.
+  const co=state.cobros[t.id]||{},post=Object.keys(co).filter(k=>k!=='resc'&&mi(k)>m&&co[k].monto>0).sort();
+  if(!post.length)return aplicar();
+  const uno=post.length===1;$('#mResc').hidden=true;
+  ask(`Ya cobraste ${uno?'un mes posterior':post.length+' meses posteriores'} a ${mn(m)}`,`${post.slice(0,6).map(k=>`${mn(mi(k))}: ${ars(co[k].monto)}`).join(' · ')}${post.length>6?` · y ${post.length-6} más`:''}. Si seguís, ${uno?'ese cobro deja':'esos cobros dejan'} de verse y de sumar en el Resumen (${ars(post.reduce((s,k)=>s+co[k].monto,0))}). No se ${uno?'borra: vuelve':'borran: vuelven'} si deshacés la rescisión.`,'Rescindir igual',aplicar,()=>{$('#mResc').hidden=false});
 });
 function desrenovar(t){
   ask('¿Deshacer la renovación?','Se borra el contrato nuevo y el anterior vuelve a ser el actual, con su fecha de fin original.','Deshacer renovación',()=>{
@@ -600,7 +608,7 @@ $('#fCorto').addEventListener('input',cortoEj);$('#fNombre').addEventListener('i
 function docCheck(){const x=$('#fDoc').value.replace(/\D/g,'');$('#docWarn').textContent=!x?'':x.length===11?(cuitOk(x)?'':'El CUIT no parece válido (dígito verificador).'):(x.length===7||x.length===8)?'':'Un DNI tiene 7 u 8 dígitos y un CUIT 11.'}
 function openForm(t){
   editing=t?t.id:null;const rv=t&&calcT(t,index(official,state.ipcManual),NOW).renov;$('#formTitle').textContent=t?(rv?`Editar inquilino (contrato nuevo desde ${mn(rv.m0)})`:'Editar inquilino'):'Nuevo inquilino';
-  $('#fNombre').value=t?t.nombre:'';$('#fDoc').value=t?t.doc||'':'';$('#fLocal').value=t?t.local||'':'';$('#fMonto').value=t?miles(t.monto):'';
+  $('#fNombre').value=t?t.nombre:'';$('#fDoc').value=t?t.doc||'':'';$('#fLocal').value=t?t.local||'':'';$('#fMonto').value=t?miles(Math.round(t.monto)):'';
   $('#fInicio').value=t?t.inicio:ms(NOW);$('#fPeriodo').value=String(t?t.periodo:4);$('#fDur').value=t?String(t.duracion??36):'36';$('#fRez').value=String(t?t.rezago||1:1);$('#fNotas').value=t?t.notas||'':'';$('#fGracia').checked=!!(t&&t.sinCargo);$('#fGraciaHasta').value=t&&t.sinCargo?t.sinCargo.hasta:'';$('#fGraciaMotivo').value=t&&t.sinCargo?t.sinCargo.motivo||'':'';$('#graciaBox').hidden=!$('#fGracia').checked;$('#fCorto').value=t?t.corto||'':'';cortoEj();
   $('#formErr').textContent='';docCheck();$('#mForm').hidden=false;$('#fNombre').focus();
 }
@@ -664,7 +672,7 @@ async function menuMes(tid,ym,fila){
 }
 $('#form').addEventListener('submit',e=>{
   e.preventDefault();
-  const nombre=$('#fNombre').value.trim(),monto=Number($('#fMonto').value.replace(/[^\d,]/g,'').replace(',','.')),raw=$('#fInicio').value.trim();
+  const nombre=$('#fNombre').value.trim(),monto=Math.round(Number($('#fMonto').value.replace(/[^\d,]/g,'').replace(',','.'))),raw=$('#fInicio').value.trim();
   const mm=/^(\d{1,2})[\/-](\d{4})$/.exec(raw),inicio=mm?`${mm[2]}-${mm[1].padStart(2,'0')}`:raw.slice(0,7);
   if(!nombre||!(monto>0)||mi(inicio)==null){$('#formErr').textContent='Completá nombre, alquiler inicial y mes de inicio (AAAA-MM).';return}
   const t={id:editing||('t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)),nombre,doc:$('#fDoc').value.trim(),local:$('#fLocal').value.trim(),monto,inicio,
@@ -674,7 +682,13 @@ $('#form').addEventListener('submit',e=>{
     if(dd&&h>=i0+dd-1){$('#formErr').textContent='El período sin cargo tiene que terminar antes del fin del contrato.';return}
     t.sinCargo={hasta:ms(h),motivo:$('#fGraciaMotivo').value.trim()}}
   const i=state.inquilinos.findIndex(x=>x.id===t.id);
-  const guardar=()=>{const j=state.inquilinos.findIndex(x=>x.id===t.id);if(j>=0)state.inquilinos[j]={...state.inquilinos[j],...t};else state.inquilinos.push(t);close();save();render();toast(j>=0?'Cambios guardados':'Inquilino agregado')};
+  // Contrato renovado: si cambia el mes de inicio, el contrato anterior se estira o se acorta para que no queden meses sin contrato.
+  let msgAnt='';const act0=i>=0?state.inquilinos[i]:null,ants=act0&&Array.isArray(act0.anteriores)?act0.anteriores:[];
+  if(ants.length&&mi(act0.inicio)!==mi(inicio)){
+    const u=ants[ants.length-1],g=u.sinCargo&&mi(u.sinCargo.hasta),desde=g!=null&&g>=mi(u.inicio)?g+1:mi(u.inicio),n0=mi(inicio);
+    if(n0<=desde){$('#formErr').textContent=`Es un contrato renovado: tiene que empezar después de ${mn(desde)}, cuando empieza el anterior.`;return}
+    t.anteriores=[...ants.slice(0,-1),{...u,duracion:n0-mi(u.inicio)}];msgAnt=`. El contrato anterior ahora llega hasta ${mn(n0-1)}`}
+  const guardar=()=>{const j=state.inquilinos.findIndex(x=>x.id===t.id);if(j>=0)state.inquilinos[j]={...state.inquilinos[j],...t};else state.inquilinos.push(t);close();save();render();toast(j>=0?'Cambios guardados'+msgAnt:'Inquilino agregado')};
   if(i<0)return guardar();
   // Protección del historial: avisar si el cambio altera montos de meses ya cobrados
   const I=index(official,state.ipcManual),viejo=state.inquilinos[i],cv=calcT(viejo,I,NOW),cn=calcT({...viejo,...t},I,NOW),co=state.cobros[t.id]||{};
@@ -785,7 +799,7 @@ $('#mailProbar').addEventListener('click',async()=>{
   if(!api||!api.mailProbar)return;const b=$('#mailProbar');b.disabled=true;b.textContent='Enviando…';$('#mailErr').textContent='';
   try{if($('#mailClave').value||$('#mailUser').value){const r0=await api.mailGuardar({habilitado:$('#mailOn').checked,usuario:$('#mailUser').value.trim(),para:$('#mailPara').value.trim(),clave:$('#mailClave').value});if(!r0.ok){$('#mailErr').textContent=r0.error;return}}
     const r=await api.mailProbar();
-    if(r.ok)toast(`Prueba enviada${r.partes>1?` en ${r.partes} mails`:''}: datos y ${r.nFact} ${r.nFact===1?'factura':'facturas'}, ${r.mb.toLocaleString('es-AR',{maximumFractionDigits:1})} MB. Revisá tu correo.`);
+    if(r.ok)toast(`Prueba enviada${r.partes>1?` en ${r.partes} mails`:''}: datos y ${r.nFact} ${r.nFact===1?'factura':'facturas'}${r.nDocs?` y ${r.nDocs} ${r.nDocs===1?'documento':'documentos'} de contratos`:''}, ${r.mb.toLocaleString('es-AR',{maximumFractionDigits:1})} MB. Revisá tu correo.`);
     else $('#mailErr').textContent=/Invalid login|535|Username and Password not accepted/i.test(r.error)?'Gmail rechazó el acceso: revisá la cuenta y la contraseña de aplicación.':'No se pudo enviar: '+r.error;
   }catch(err){$('#mailErr').textContent=/No handler registered/i.test(String(err&&err.message))?MSG_REINICIO:'No se pudo enviar: '+(err&&err.message||err)}
   finally{b.disabled=false;b.textContent='Enviar una prueba ahora';pintarMail()}
