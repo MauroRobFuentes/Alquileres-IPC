@@ -47,7 +47,9 @@ function calc(t,I,NOW){
 }
 /*ENDCALC*/
 // Si el contrato actual fue renovado y el nuevo todavía no empezó, se muestra el vigente y el nuevo queda como "renov".
-function calcT(t,I,NOW){
+// Inquilino archivado: se calculan sus meses solo hasta el mes en que se archivó (c.tope).
+function calcT(t,I,NOW){const c=calcContrato(t,I,NOW),m=t.archivado?mi(t.archivado):null;if(m!=null)c.tope=m;return c}
+function calcContrato(t,I,NOW){
   const c=calc(t,I,NOW);if(!(c.futuro&&c.prev.length))return c;
   const cur=c.prev.find(p=>NOW>=p.m0&&(p.end==null||NOW<p.end))||c.prev[c.prev.length-1];
   return {...cur,prev:[...c.prev.filter(p=>p!==cur),c],renov:c};
@@ -99,7 +101,8 @@ function render(){
   const chip=$('#ipcLine');chip.classList.toggle('warn',atras);
   chip.innerHTML=atras?`IPC <b>${mns(I.last)}</b> · falta ${MES[(NOW-1)%12].slice(0,3)}`:`IPC <b>${mns(I.last)}</b> · ${pc(lv/pv-1)}${I.man.has(I.last)?' *':''}`;
   chip.title=`${atras?$('#ipcStatus').textContent:'IPC al día'}: ${mn(I.last)}, ${pc(lv/pv-1)} mensual${I.man.has(I.last)?' (cargado a mano)':''} · INDEC${offUpd?' · actualizado '+offUpd:''}. Tocá para ver el IPC.`;
-  const C=T.map(t=>({t,c:calcT(t,I,NOW)})).sort((x,y)=>String(x.t.nombre).localeCompare(String(y.t.nombre),'es'));
+  // Los archivados no cuentan en las cifras, pendientes ni próximos aumentos: solo se listan aparte.
+  const todosC=T.map(t=>({t,c:calcT(t,I,NOW)})).sort((x,y)=>String(x.t.nombre).localeCompare(String(y.t.nombre),'es')),C=todosC.filter(x=>!x.t.archivado);
   // cifras
   const act=C.filter(x=>x.c.activo),total=act.reduce((s,x)=>s+x.c.vig.monto,0),pend=C.filter(x=>x.c.pend);
   let dTot=0,dN=0;for(const {t,c} of C){const d=deuda(t,c);if(d.total>0){dTot+=d.total;dN++}}
@@ -149,23 +152,25 @@ function render(){
   }).join(''):`<p class="mut hvacio">No hay aumentos próximos.</p>`;
   $('#proxN').textContent=ev.length?String(ev.length):'';
   $('#btnProx').hidden=ev.length<=6;$('#btnProx').textContent=verTodosProx?'Ver menos':`Ver los ${ev.length}`;
-  $('#homeCols').hidden=!C.length;$('#listSec').classList.toggle('solo-angosto',C.length>0);
+  $('#homeCols').hidden=!T.length;$('#listSec').classList.toggle('solo-angosto',T.length>0);
   // lista
   const q=normTxt($('#q').value),orden=$('#orden').value;
-  const CL=C.filter(({t})=>!q||normTxt(`${t.nombre} ${t.local||''} ${t.doc||''} ${t.corto||''}`).includes(q));
+  const coincide=({t})=>!q||normTxt(`${t.nombre} ${t.local||''} ${t.doc||''} ${t.corto||''}`).includes(q),CL=C.filter(coincide),arch=todosC.filter(x=>x.t.archivado&&coincide(x));
   const keyProx=c=>c.pend?c.pend.mes-1000:c.next?c.next.mes:c.renov?c.end:1e9,keyVence=c=>c.end==null?1e9:c.end;
   if(orden==='deuda')CL.sort((a,b)=>deuda(b.t,b.c).total-deuda(a.t,a.c).total);
   else if(orden==='aumento')CL.sort((a,b)=>keyProx(a.c)-keyProx(b.c));
   else if(orden==='vence')CL.sort((a,b)=>keyVence(a.c)-keyVence(b.c));
   const fin=CL.filter(x=>x.c.end!=null&&x.c.end<=NOW),vig=CL.filter(x=>!(x.c.end!=null&&x.c.end<=NOW));
-  $('#listbar').hidden=C.length<2;
+  $('#listbar').hidden=T.length<2;
   // columna izquierda: lista compacta con estado
   const itemMd=({t,c})=>{const e=estadoCorto(t,c);return `<button type="button" class="mditem${detalleId===t.id?' on':''}" data-act="ver" data-id="${esc(t.id)}"><b>${esc(t.nombre)}</b><span class="mut"><i class="dot ${e.k}"></i>${ars(c.vig.monto)} · ${esc(e.txt)}</span></button>`};
   $('#mdList').innerHTML=vig.length?vig.map(itemMd).join(''):`<p class="mut sm" style="padding:8px 12px">${q?'Ningún inquilino coincide.':'Sin inquilinos vigentes.'}</p>`;
   $('#mdFinList').innerHTML=fin.map(itemMd).join('');$('#mdFin').hidden=!fin.length;$('#mdFinCount').textContent=String(fin.length);
+  $('#mdArchList').innerHTML=arch.map(itemMd).join('');$('#mdArch').hidden=!arch.length;$('#mdArchCount').textContent=String(arch.length);
+  $('#archList').innerHTML=arch.map(({t,c})=>card(t,c)).join('');$('#archBox').hidden=!arch.length;$('#archCount').textContent=String(arch.length);
   $('#mdHome').classList.toggle('on',!detalleId);
   $('#finList').innerHTML=fin.map(({t,c})=>card(t,c)).join('');$('#finBox').hidden=!fin.length;$('#finCount').textContent=String(fin.length);
-  $('#list').innerHTML=vig.length?vig.map(({t,c})=>card(t,c)).join(''):q?'<p class="mut" style="padding:20px 0">Ningún inquilino coincide con la búsqueda.</p>':C.length?'<p class="mut" style="padding:20px 0">No hay contratos vigentes.</p>':`<div class="empty"><p class="mut">Todavía no cargaste inquilinos.</p><button class="pri" type="button" data-act="add">Agregar el primero</button> <button type="button" data-act="demo">Ver con un ejemplo</button></div>`;
+  $('#list').innerHTML=vig.length?vig.map(({t,c})=>card(t,c)).join(''):q?'<p class="mut" style="padding:20px 0">Ningún inquilino coincide con la búsqueda.</p>':T.length?'<p class="mut" style="padding:20px 0">No hay contratos vigentes.</p>':`<div class="empty"><p class="mut">Todavía no cargaste inquilinos.</p><button class="pri" type="button" data-act="add">Agregar el primero</button> <button type="button" data-act="demo">Ver con un ejemplo</button></div>`;
   // aviso de revisión del IPC
   const rb=$('#ipcRev');
   if(revPend){rb.hidden=false;rb.innerHTML=`<p><b>La fuente oficial cambió ${revPend.cambios.length} ${revPend.cambios.length===1?'mes ya publicado':'meses ya publicados'}.</b> Para no modificar aumentos ya aplicados, la app sigue usando los valores anteriores.</p><ul class="sm">${revPend.cambios.slice(0,6).map(([k,a,b])=>`<li>${esc(mn(mi(k)))}: índice ${Number(a).toLocaleString('es-AR',{maximumFractionDigits:4})} → ${Number(b).toLocaleString('es-AR',{maximumFractionDigits:4})}</li>`).join('')}${revPend.cambios.length>6?`<li>y ${revPend.cambios.length-6} más</li>`:''}</ul><p><button type="button" id="btnRevAcepta">Usar los valores nuevos</button></p>`}
@@ -190,7 +195,8 @@ function proyHtml(x,p){
   return `<div class="proy">${parc}<div class="pr"><span>Estimado al cerrar el período (+${pc(x.est)})</span><b>≈ ${ars(x.montoEst)}</b></div><p class="sm mut">Estimación: supone que ${x.faltan===1?'el mes que falta repite':'los '+x.faltan+' meses que faltan repiten'} el último IPC mensual (${pc(x.g)}). El monto final sale cuando el INDEC publique el último mes.</p></div>`;
 }
 // ---- Facturas por mes ----
-function mesesFacturables(c){const set=new Set();for(const cc of [c,...(c.prev||[])]){const fin=Math.min(NOW,(cc.end||Infinity)-1);for(let m=fin;m>=cc.m0;m--)set.add(m)}return [...set].sort((a,b)=>b-a)}
+const hastaMes=c=>c.tope!=null?Math.min(NOW,c.tope):NOW;
+function mesesFacturables(c){const set=new Set();for(const cc of [c,...(c.prev||[])]){const fin=Math.min(hastaMes(c),(cc.end||Infinity)-1);for(let m=fin;m>=cc.m0;m--)set.add(m)}return [...set].sort((a,b)=>b-a)}
 function contratoDe(c,m){for(const cc of [c,...(c.prev||[])])if(m>=cc.m0&&(cc.end==null||m<cc.end))return cc;return c}
 function montoMes(c,m){c=contratoDe(c,m);let s=c.steps[0];for(const x of c.steps)if(x.desde<=m)s=x;
   // Meses futuros: se aplican todos los aumentos que caen hasta ese mes (el primero confirmado o estimado; los que siguen, con el IPC proyectado).
@@ -207,7 +213,7 @@ const extraResc=c=>c.resc==null?0:montoMes(c,c.resc).monto;
 function deuda(t,c){
   const co=state.cobros[t.id]||{},venc=state.prefs.avisos.diaVenc,hoyD=new Date().getDate();let total=0;const meses=[],det=[];
   for(const m of mesesFacturables(c)){if(m===NOW&&hoyD<venc)continue;const esp=montoMes(c,m).monto,x=co[ms(m)],f=Math.max(0,esp-(x?x.monto:0));if(f>0){total+=f;meses.push(m);det.push([m,f])}}
-  if(c.resc!=null&&NOW>=c.resc&&!(c.resc===NOW&&hoyD<venc)){const f=Math.max(0,extraResc(c)-(co.resc?co.resc.monto:0));if(f>0){total+=f;meses.push('resc');det.push([c.resc,f])}}
+  if(c.resc!=null&&hastaMes(c)>=c.resc&&!(c.resc===NOW&&hoyD<venc)){const f=Math.max(0,extraResc(c)-(co.resc?co.resc.monto:0));if(f>0){total+=f;meses.push('resc');det.push([c.resc,f])}}
   return {total,meses,det};
 }
 // Diferencia por un aumento que salió después de cobrar: el mes se cobró con el alquiler anterior (o sin el IPC publicado)
@@ -289,7 +295,7 @@ function renderDetalle(I){
     ${contratos?`<h3 class="dh3" style="margin-top:26px">${c.renov?'Otros contratos':'Contratos anteriores'}</h3>${contratos}`:''}
     ${sinCtr.length?`<h3 class="dh3" style="margin-top:26px">Otros documentos</h3><div class="docs">${sinCtr.map(filaDoc).join('')}</div>`:''}
     <p class="sm mut" style="margin-top:10px">Los documentos se copian a la carpeta de datos de la app (Ajustes › Abrir carpeta de datos › contratos). Los que quitás quedan en contratos\_quitados.</p>
-    <div class="ctracts"><button type="button" data-act="edit" data-id="${id}">Editar</button>${c.renov?`<button type="button" data-act="desrenovar" data-id="${id}">Deshacer renovación</button>`:c.resc==null?`${c.end!=null?`<button type="button" data-act="renovar" data-id="${id}">Renovar contrato</button>`:''}<button type="button" data-act="rescindir" data-id="${id}">Rescindir</button>`:`<button type="button" data-act="desrescindir" data-id="${id}">Deshacer rescisión</button>`}<span class="sp"></span><button type="button" class="del" data-act="del" data-id="${id}">Eliminar inquilino</button></div>`;
+    <div class="ctracts"><button type="button" data-act="edit" data-id="${id}">Editar</button>${t.archivado?`<button type="button" data-act="desarchivar" data-id="${id}">Reactivar</button>`:c.renov?`<button type="button" data-act="desrenovar" data-id="${id}">Deshacer renovación</button>`:c.resc==null?`${c.end!=null?`<button type="button" data-act="renovar" data-id="${id}">Renovar contrato</button>`:''}<button type="button" data-act="rescindir" data-id="${id}">Rescindir</button>`:`<button type="button" data-act="desrescindir" data-id="${id}">Deshacer rescisión</button>`}${t.archivado?'':`<button type="button" data-act="archivar" data-id="${id}">Archivar</button>`}<span class="sp"></span><button type="button" class="del" data-act="del" data-id="${id}">Eliminar inquilino</button></div>`;
   box.innerHTML=`<div class="band"><div class="wrap">
     <button type="button" class="back" data-act="volver"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg>Volver a inquilinos</button>
     <div class="dhead"><h2>${esc(t.nombre)}</h2><p class="sm mut">${[t.doc,t.local].filter(Boolean).map(esc).join(' · ')||'&nbsp;'}</p></div>
@@ -504,7 +510,7 @@ $('#vistaDetalle').addEventListener('drop',async e=>{
   setFactura(tid,ym,await window.api.importarFactura(tid,ym,src,etiquetaFac(state.inquilinos.find(q=>q.id===tid),ym),prev?prev.archivo:undefined));
 });
 window.addEventListener('dragover',e=>e.preventDefault());window.addEventListener('drop',e=>e.preventDefault());
-const puedeRenovar=(t,c)=>c.resc==null&&c.end!=null&&!c.renov;
+const puedeRenovar=(t,c)=>!t.archivado&&c.resc==null&&c.end!=null&&!c.renov;
 // Detalle del próximo aumento: mes por mes del IPC que se usa (lo que la tarjeta de arriba no muestra)
 // Línea de tiempo del contrato actual: aumentos aplicados (●), próximos (○), período sin cargo y "hoy"
 function lineaContrato(t,c){
@@ -557,6 +563,7 @@ function historialHtml(c){
 }
 // Estado en pocas palabras para la columna izquierda (lo más urgente primero)
 function estadoCorto(t,c){
+  if(t.archivado)return {k:'neu',txt:'archivado'};
   if(c.end!=null&&c.end<=NOW&&c.renov)return {k:'acc',txt:'renueva '+mns(c.renov.m0)};
   if(c.end!=null&&c.end<=NOW)return {k:'neu',txt:c.resc!=null?'rescindido':'finalizado'};
   const d=deuda(t,c);
@@ -589,11 +596,13 @@ function cifrasInq(t,c,dd){
   else if(c.end!=null){const k=c.end-NOW;out.push(box('Contrato',mns(c.end-1),k<=12?`último mes · quedan ${k} ${k===1?'mes':'meses'}`:'último mes','',k<=6?'var(--red)':k<=12?'var(--amb)':''))}
   else out.push(box('Contrato','Sin fin','sin fecha de fin'));
   const av=[];
+  if(t.archivado)av.push(`<span class="chip neu">Archivado el ${esc(fdate(String(t.archivado)))}: no genera avisos ni cuenta en el inicio</span>`);
   if(c.enGracia)av.push(`<span class="chip neu">Sin cargo hasta ${mns(c.gracia.hasta)}${c.gracia.motivo?' · '+esc(c.gracia.motivo):''}</span>`);
   return `<div class="cifras">${out.join('')}</div>${av.length?`<div class="chips" style="margin:-8px 0 20px">${av.join('')}</div>`:''}`;
 }
 // Etiquetas de estado para la fila compacta
 function chipsHtml(t,c){
+  if(t.archivado)return `<span class="chip neu">Archivado el ${esc(fdate(String(t.archivado)))}</span>`;
   const out=[],ch=(k,x)=>`<span class="chip ${k}">${x}</span>`;
   if(c.enGracia)out.push(ch('neu',`Sin cargo hasta ${mns(c.gracia.hasta)}${c.gracia.motivo?' · '+esc(c.gracia.motivo):''}`));
   else if(c.futuro)out.push(ch('neu',`Empieza ${mns(c.m0)}`));
@@ -653,7 +662,7 @@ const hayModal=()=>[...document.querySelectorAll('.modal')].some(m=>!m.hidden);
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){if(hayModal())close();else if(detalleId&&!$('#panel-alquileres').hidden)volverResumen();return}
   if((e.key==='ArrowDown'||e.key==='ArrowUp')&&detalleId&&!hayModal()&&!e.target.closest('input,textarea,select')&&!$('#panel-alquileres').hidden){
-    const ids=[...document.querySelectorAll('#mdList .mditem[data-id],#mdFin[open] .mditem[data-id]')].map(b=>b.dataset.id),i=ids.indexOf(detalleId);
+    const ids=[...document.querySelectorAll('#mdList .mditem[data-id],#mdFin[open] .mditem[data-id],#mdArch[open] .mditem[data-id]')].map(b=>b.dataset.id),i=ids.indexOf(detalleId);
     const j=i<0?0:i+(e.key==='ArrowDown'?1:-1);if(ids.length&&j>=0&&j<ids.length){e.preventDefault();const keep=detTab;abrirDetalle(ids[j]);detTab=keep;render();const b=document.querySelector(`.mditem[data-id="${CSS.escape(ids[j])}"]`);if(b)b.scrollIntoView({block:'nearest'})}
     return;
   }
@@ -670,7 +679,7 @@ async function subirFactura(tid,ym){
 }
 document.addEventListener('contextmenu',async e=>{
   if(!window.api||!window.api.menuContextual||e.target.closest('input,textarea,select'))return;
-  const fila=e.target.closest('#list .t,#finList .t,.mditem[data-id]'),mes=e.target.closest('#vistaDetalle .mrow');
+  const fila=e.target.closest('#list .t,#finList .t,#archList .t,.mditem[data-id]'),mes=e.target.closest('#vistaDetalle .mrow');
   if(!fila&&!mes)return;
   if(mes&&!mes.dataset.ym||mes&&mes.classList.contains('mhead'))return;
   e.preventDefault();
@@ -733,6 +742,21 @@ $('#form').addEventListener('submit',e=>{
 });
 $('#cNo').addEventListener('click',()=>{const f=askNo;askNo=null;askFn=null;close();if(f)f()});
 $('#cYes').addEventListener('click',()=>{const f=askFn;askFn=null;askNo=null;close();if(f)f()});
+// ---- Archivar: sale del inicio, los avisos y las listas, pero sus cobros siguen en el Resumen ----
+function setArchivado(id,f){const j=state.inquilinos.findIndex(q=>q.id===id);if(j<0)return;const x={...state.inquilinos[j]};if(f)x.archivado=f;else delete x.archivado;state.inquilinos[j]=x;save();render()}
+function archivar(t){
+  const c=calcT(t,index(official,state.ipcManual),NOW),d=deuda(t,c),sigue=c.end==null||c.end>NOW||!!c.renov;
+  ask(`¿Archivar a ${t.nombre}?`,[sigue?`Su contrato sigue vigente${c.end!=null&&!c.renov?` hasta ${mn(c.end-1)}`:''}: si se fue antes, conviene registrar primero la rescisión. Desde ${mn(NOW+1)} no se le cuentan más meses.`:'',
+    d.total>0?`Quedan ${ars(d.total)} sin cobrar: dejan de figurar en "Por cobrar" y el Resumen los muestra aparte.`:'',
+    'No vas a recibir más avisos suyos. Sus cobros, facturas y contratos se conservan, y podés reactivarlo cuando quieras.'].filter(Boolean).join(' '),'Archivar',()=>{
+    setArchivado(t.id,hoy());toast(`${t.nombre} archivado`,()=>setArchivado(t.id,''))});
+}
+function desarchivar(t){
+  const I=index(official,state.ipcManual),n=mesesFacturables(calcT({...t,archivado:''},I,NOW)).length-mesesFacturables(calcT(t,I,NOW)).length;
+  const ok=()=>{const f=t.archivado;setArchivado(t.id,'');toast(`${t.nombre} reactivado`,()=>setArchivado(t.id,f))};
+  if(n<=0)return ok();
+  ask(`¿Reactivar a ${t.nombre}?`,`Se ${n===1?'vuelve a contar 1 mes':`vuelven a contar ${n} meses`} de alquiler desde que lo archivaste. Si no estuvo alquilando, registrá después una rescisión.`,'Reactivar',ok);
+}
 function borrarInquilino(id){
   const i=state.inquilinos.findIndex(x=>x.id===id);if(i<0)return;
   const [t]=state.inquilinos.splice(i,1);if(detalleId===id)detalleId=null;save();render();
@@ -746,7 +770,9 @@ document.addEventListener('click',async e=>{
   if(a==='add')openForm(null);
   else if(a==='demo'){state.inquilinos.push({id:'ej1',nombre:'Panadería La Espiga (ejemplo)',doc:'30-71234567-0',local:'Local 1',monto:450000,inicio:'2026-03',periodo:4,duracion:36,rezago:1,notas:'Ejemplo: podés borrarlo'},{id:'ej2',nombre:'María Gómez (ejemplo)',doc:'27-28765432-1',local:'Local 2',monto:380000,inicio:'2025-08',periodo:4,duracion:36,rezago:2,notas:'Ejemplo: podés borrarlo'});save();render()}
   else if(a==='edit'&&t)openForm(t);
-  else if(a==='del'&&t)ask(`¿Eliminar a ${t.nombre}?`,'Vas a poder deshacerlo durante unos segundos. Sus facturas quedan guardadas en la carpeta de datos.','Eliminar',()=>borrarInquilino(t.id));
+  else if(a==='del'&&t)ask(`¿Eliminar a ${t.nombre}?`,`${t.archivado?'':'Si ya no alquila, conviene archivarlo: sus cobros siguen en el Resumen. '}Al eliminarlo, lo que pagó deja de contarse en los totales de todos los años. Vas a poder deshacerlo durante unos segundos. Sus facturas quedan guardadas en la carpeta de datos.`,'Eliminar',()=>borrarInquilino(t.id));
+  else if(a==='archivar'&&t)archivar(t);
+  else if(a==='desarchivar'&&t)desarchivar(t);
   else if(a==='ver'&&t)abrirDetalle(t.id);
   else if(a==='cargaInicial'&&t)cargaInicial(t.id);
   else if(a==='renovar'&&t)abrirRenov(t);
@@ -802,7 +828,7 @@ $('#btnCsv').addEventListener('click',async()=>{
   const I=index(official,state.ipcManual),q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
   const rows=[['Nombre','DNI/CUIT','Local','Inicio','Aumenta cada (meses)','Alquiler inicial','Alquiler vigente','Vigente desde','Próximo aumento','Monto próximo','Estado','Saldo pendiente']];
   for(const t of state.inquilinos){const c=calcT(t,I,NOW);
-    rows.push([t.nombre,t.doc,t.local,mn(c.m0),c.p,c.steps[0].monto,c.vig.monto,mn(c.vig.desde),c.next?mn(c.next.mes):'',c.next&&c.next.exacto?c.next.exacto.monto:'',c.pend?'Pendiente de IPC':c.end&&c.end<=NOW?'Finalizado':'Al día',deuda(t,c).total]);}
+    rows.push([t.nombre,t.doc,t.local,mn(c.m0),c.p,c.steps[0].monto,c.vig.monto,mn(c.vig.desde),c.next?mn(c.next.mes):'',c.next&&c.next.exacto?c.next.exacto.monto:'',t.archivado?'Archivado':c.pend?'Pendiente de IPC':c.end&&c.end<=NOW?'Finalizado':'Al día',deuda(t,c).total]);}
   const csv='﻿'+rows.map(r=>r.map(q).join(';')).join('\r\n');
   const f=await api.exportar(`alquileres-${hoy()}.csv`,csv,{name:'Excel (CSV)',extensions:['csv']});
   if(f)toast('Planilla guardada en '+f);
@@ -903,27 +929,28 @@ const roIpc=new ResizeObserver(()=>dibujarBarras(svgIpc,datosIpc,{lw:56,ml:44,fy
 let añoRes=null,datosRes=[];
 const svgRes=document.getElementById('resChart');
 function resumenAño(y,I){
-  const porMes=Array.from({length:12},()=>({esp:0,cob:0})),porInq=[];let sobra=0; // sobra: lo cobrado por encima de lo que correspondía en cada mes
+  const porMes=Array.from({length:12},()=>({esp:0,cob:0})),porInq=[];let sobra=0,sinCobrarArch=0; // sobra: lo cobrado por encima de lo que correspondía en cada mes
   for(const t of state.inquilinos){const c=calcT(t,I,NOW),co=state.cobros[t.id]||{};let e=0,k=0;
     // Pendiente: igual que "Por cobrar" del inicio (mes por mes; lo pagado de más en uno no tapa la deuda de otro).
     const p=deuda(t,c).det.reduce((s,[m,f])=>Math.floor(m/12)===y?s+f:s,0);
+    if(t.archivado)sinCobrarArch+=p;
     for(const m of mesesFacturables(c)){if(Math.floor(m/12)!==y)continue;const esp=montoMes(c,m).monto,cb=co[ms(m)]?co[ms(m)].monto:0;porMes[m%12].esp+=esp;porMes[m%12].cob+=cb;e+=esp;k+=cb;sobra+=Math.max(0,cb-esp)}
-    if(c.resc!=null&&Math.floor(c.resc/12)===y&&c.resc<=NOW){const esp=extraResc(c),cb=co.resc?co.resc.monto:0;porMes[c.resc%12].esp+=esp;porMes[c.resc%12].cob+=cb;e+=esp;k+=cb;sobra+=Math.max(0,cb-esp)}
-    if(e||k)porInq.push({t,esp:e,cob:k,pen:p})}
-  return {porMes,porInq,sobra};
+    if(c.resc!=null&&Math.floor(c.resc/12)===y&&c.resc<=hastaMes(c)){const esp=extraResc(c),cb=co.resc?co.resc.monto:0;porMes[c.resc%12].esp+=esp;porMes[c.resc%12].cob+=cb;e+=esp;k+=cb;sobra+=Math.max(0,cb-esp)}
+    if(e||k)porInq.push({t,esp:e,cob:k,pen:t.archivado?0:p})}
+  return {porMes,porInq,sobra,sinCobrarArch};
 }
 function añosDisponibles(I){const s=new Set([Math.floor(NOW/12)]);for(const t of state.inquilinos){const c=calcT(t,I,NOW);for(const m of mesesFacturables(c))s.add(Math.floor(m/12))}return [...s].sort((a,b)=>a-b)}
 function renderResumen(I){
   const años=añosDisponibles(I);if(añoRes==null||!años.includes(añoRes))añoRes=Math.floor(NOW/12);
   $('#resAño').textContent=String(añoRes);$('#resPrev').disabled=añoRes<=años[0];$('#resNext').disabled=añoRes>=años[años.length-1];
-  const {porMes,porInq,sobra}=resumenAño(añoRes,I),esp=porMes.reduce((s,x)=>s+x.esp,0),cob=porMes.reduce((s,x)=>s+x.cob,0),pen=porInq.reduce((s,x)=>s+x.pen,0),sinVencer=añoRes===Math.floor(NOW/12)&&new Date().getDate()<state.prefs.avisos.diaVenc,conDatos=porMes.filter(x=>x.esp).length;
+  const {porMes,porInq,sobra,sinCobrarArch}=resumenAño(añoRes,I),esp=porMes.reduce((s,x)=>s+x.esp,0),cob=porMes.reduce((s,x)=>s+x.cob,0),pen=porInq.reduce((s,x)=>s+x.pen,0),sinVencer=añoRes===Math.floor(NOW/12)&&new Date().getDate()<state.prefs.avisos.diaVenc,conDatos=porMes.filter(x=>x.esp).length;
   $('#resFigs').innerHTML=`<div class="fig1"><span>Cobrado en ${añoRes}</span><b>${ars(cob)}</b><span>de ${ars(esp)} esperado${sobra?` · incluye ${ars(sobra)} de más`:''}</span></div>`+
-    `<div class="fig1"><span>Pendiente de ${añoRes}</span><b style="color:${pen>0?'var(--red)':'inherit'}">${ars(pen)}</b><span>${esp?Math.floor((cob-sobra)/esp*100)+' % cobrado'+(sinVencer?` · ${MES[NOW%12]} vence el ${state.prefs.avisos.diaVenc}`:''):'—'}</span></div>`+
+    `<div class="fig1"><span>Pendiente de ${añoRes}</span><b style="color:${pen>0?'var(--red)':'inherit'}">${ars(pen)}</b><span>${esp?Math.floor((cob-sobra)/esp*100)+' % cobrado'+(sinVencer?` · ${MES[NOW%12]} vence el ${state.prefs.avisos.diaVenc}`:''):'—'}${sinCobrarArch?` · aparte, ${ars(sinCobrarArch)} de archivados`:''}</span></div>`+
     `<div class="fig1"><span>Promedio mensual cobrado</span><b>${ars(conDatos?cob/conDatos:0)}</b><span>${conDatos} ${conDatos===1?'mes':'meses'} con alquileres</span></div>`;
   datosRes=porMes.map((x,i)=>({l:MES[i].slice(0,3),t:`${MES[i]} ${añoRes}`,a:x.esp,b:x.cob}));
   dibujarBarras(svgRes,datosRes,{doble:true,fy:v=>'$ '+fmtCorto(v),fv:v=>ars(v)});
   porInq.sort((a,b)=>b.cob-a.cob);
-  $('#resTabla').innerHTML=porInq.length?`<thead><tr><th>Inquilino</th><th class="n">Esperado</th><th class="n">Cobrado</th><th class="n">Pendiente</th></tr></thead><tbody>${porInq.map(x=>`<tr><td><button type="button" class="link" data-act="ver" data-id="${esc(x.t.id)}" style="margin-inline-start:-6px">${esc(x.t.nombre)}</button></td><td class="n">${ars(x.esp)}</td><td class="n">${ars(x.cob)}</td><td class="n" style="color:${x.pen>0?'var(--red)':'inherit'}">${ars(x.pen)}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td class="n">${ars(esp)}</td><td class="n">${ars(cob)}</td><td class="n">${ars(pen)}</td></tr></tbody>`:'<tbody><tr><td class="mut">No hay alquileres en este año.</td></tr></tbody>';
+  $('#resTabla').innerHTML=porInq.length?`<thead><tr><th>Inquilino</th><th class="n">Esperado</th><th class="n">Cobrado</th><th class="n">Pendiente</th></tr></thead><tbody>${porInq.map(x=>`<tr><td><button type="button" class="link" data-act="ver" data-id="${esc(x.t.id)}" style="margin-inline-start:-6px">${esc(x.t.nombre)}</button>${x.t.archivado?' <small class="mut">archivado</small>':''}</td><td class="n">${ars(x.esp)}</td><td class="n">${ars(x.cob)}</td><td class="n" style="color:${x.pen>0?'var(--red)':'inherit'}">${ars(x.pen)}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td class="n">${ars(esp)}</td><td class="n">${ars(cob)}</td><td class="n">${ars(pen)}</td></tr></tbody>`:'<tbody><tr><td class="mut">No hay alquileres en este año.</td></tr></tbody>';
 }
 const roRes=new ResizeObserver(()=>dibujarBarras(svgRes,datosRes,{doble:true,fy:v=>'$ '+fmtCorto(v),fv:v=>ars(v)}));roRes.observe(svgRes);
 $('#resPrev').addEventListener('click',()=>{añoRes--;renderResumen(index(official,state.ipcManual))});
@@ -973,7 +1000,7 @@ function notificar(lista){
 function avisoIpc(m){
   const A=state.prefs.avisos,key='ipc:'+ms(m);if(!A.ipc||state.avisados[key])return;
   const I=index(official,state.ipcManual);let conf=0;
-  for(const t of state.inquilinos){const c=calcT(t,I,NOW);if(c.next&&c.next.exacto&&c.next.b===m)conf++;else if(!c.pend&&c.steps.some(s=>s.b===m))conf++}
+  for(const t of state.inquilinos){if(t.archivado)continue;const c=calcT(t,I,NOW);if(c.next&&c.next.exacto&&c.next.b===m)conf++;else if(!c.pend&&c.steps.some(s=>s.b===m))conf++}
   state.avisados={...state.avisados,[key]:hoy()};save();
   notificar([{titulo:`Salió el IPC de ${mn(m)}: ${pc(I.v[m]/I.v[m-1]-1)}`,cuerpo:conf?`Se ${conf===1?'confirmó 1 aumento':'confirmaron '+conf+' aumentos'} con este dato. Abrí la app para ver los montos.`:'No cambia ningún aumento próximo.',corto:`IPC de ${mn(m)} publicado`,tid:null}]);
 }
@@ -981,6 +1008,7 @@ function chequearAvisos(){
   const A=state.prefs.avisos,I=index(official,state.ipcManual),hoyD=new Date().getDate(),nuevos=[],marcar={};
   const dias=m=>{const d=new Date(),t0=new Date(d.getFullYear(),d.getMonth(),d.getDate());return Math.round((new Date(Math.floor(m/12),m%12,1)-t0)/864e5)};
   for(const t of state.inquilinos){
+    if(t.archivado)continue;
     const c=calcT(t,I,NOW),nom=t.corto||t.nombre;
     if(A.aumentos&&c.next){const n=dias(c.next.mes),key=`aum:${t.id}:${ms(c.next.mes)}`;
       if(n>=0&&n<=A.diasAntes&&!state.avisados[key]){marcar[key]=1;

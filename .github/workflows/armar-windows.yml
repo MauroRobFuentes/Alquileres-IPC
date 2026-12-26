@@ -10,8 +10,10 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+# Seguridad: las acciones están fijadas a un commit exacto (una etiqueta se puede mover; un commit no) y el paso que instala
+# dependencias y arma el programa solo tiene permiso de lectura. El permiso para publicar lo tiene únicamente el trabajo "publicar".
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: armar-windows-${{ github.ref }}
@@ -21,9 +23,11 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -35,7 +39,7 @@ jobs:
         run: npx electron-builder --win --x64 --publish never
 
       - name: Guardar archivos de esta ejecución
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: alquileres-ipc-windows
           path: |
@@ -43,26 +47,37 @@ jobs:
             dist/*.exe.blockmap
             dist/latest.yml
             dist/*.zip
+          if-no-files-found: error
           retention-days: 30
+
+  publicar:
+    needs: windows
+    if: github.event_name == 'release' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ETIQUETA: ${{ github.event.release.tag_name || github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: alquileres-ipc-windows
+          path: dist
 
       - name: Adjuntar a la versión publicada
         if: github.event_name == 'release'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" dist/*.exe dist/*.exe.blockmap dist/latest.yml dist/*.zip --clobber
+        run: gh release upload "$ETIQUETA" dist/*.exe dist/*.exe.blockmap dist/latest.yml dist/*.zip --clobber
 
       - name: Publicar la versión (etiqueta subida sin Release)
         if: github.event_name == 'push'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           # Si la versión ya existe (creada desde Releases), solo se adjuntan los archivos.
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" dist/*.exe dist/*.exe.blockmap dist/latest.yml dist/*.zip --clobber
+          if gh release view "$ETIQUETA" >/dev/null 2>&1; then
+            gh release upload "$ETIQUETA" dist/*.exe dist/*.exe.blockmap dist/latest.yml dist/*.zip --clobber
             exit 0
           fi
-          gh release create "$GITHUB_REF_NAME" dist/*.exe dist/*.exe.blockmap dist/latest.yml dist/*.zip \
-            --title "Alquileres IPC $GITHUB_REF_NAME" \
+          gh release create "$ETIQUETA" dist/*.exe dist/*.exe.blockmap dist/latest.yml dist/*.zip \
+            --title "Alquileres IPC $ETIQUETA" \
             --notes "Instalador y versión portable para Windows. Los datos (inquilinos, cobros, facturas) no se tocan: quedan en %APPDATA%\\Alquileres IPC."
