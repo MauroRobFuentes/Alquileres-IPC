@@ -432,7 +432,7 @@ pre,.scroll{overflow-x:auto}
     </div>
     <div class="subp" data-subp="mail" hidden>
     <h2>Copia mensual por mail</h2>
-    <p class="sm mut">El último día de cada mes la app envía desde tu Gmail un .zip con todos los datos, las facturas de ese mes y los documentos de contratos que todavía no se hayan enviado. Si no entra en un solo mail, lo reparte en varios. El programa en sí se guarda en GitHub. Si ese día la computadora está apagada, la envía la próxima vez que se abra.</p>
+    <p class="sm mut">El último día de cada mes la app envía desde tu Gmail un .zip con todos los datos, más las facturas y los documentos de contratos que todavía no se hayan enviado. Guardá todos esos mails: lo que ya salió no se repite. Si no entra en un solo mail, lo reparte en varios. El programa en sí se guarda en GitHub. Si ese día la computadora está apagada, la envía la próxima vez que se abra.</p>
     <form id="mailForm" class="mailf" novalidate autocomplete="off">
       <label class="chk"><input type="checkbox" id="mailOn"> Enviar la copia automáticamente</label>
       <div class="g2">
@@ -536,6 +536,7 @@ pre,.scroll{overflow-x:auto}
   </div>
   <label for="rnRez">Meses de IPC que usa cada aumento</label>
   <select id="rnRez"><option value="1">Los meses anteriores al aumento (ej.: nov usa jul–oct)</option><option value="2">Los últimos publicados al inicio del mes (ej.: nov usa jun–sep)</option></select>
+  <div id="rnHuecoBox" hidden><label for="rnHueco" id="rnHuecoTxt"></label><select id="rnHueco"><option value="">Elegí una opción</option><option value="siguio">Siguió alquilando: esos meses se cobran</option><option value="libre">El local estuvo libre: esos meses no se cobran</option></select></div>
   <div class="warn" id="rnErr"></div>
   <div class="row"><button type="button" id="rnCancel">Cancelar</button><button type="submit" class="pri">Renovar</button></div>
 </form></div>

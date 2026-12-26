@@ -162,9 +162,13 @@ async function fetchIpc() {
   const ref = Array.isArray(prev.v) && prev.start === serie.start ? prev.v : serieIncluida();
   // Desde encDesde, los meses guardados están encadenados a los valores viejos: se compara su variación mensual, no el índice.
   const cambios = [], enc = ref === prev.v && Number.isInteger(prev.encDesde) ? prev.encDesde : Infinity;
+  // Cualquier corrección real se avisa. Solo se ignora la diferencia que se explica por redondeo (una fuente con menos
+  // decimales que la otra), y en ese caso también se conserva el valor ya guardado.
+  const dec = x => Math.min(6, (String(x).split('.')[1] || '').length);
+  const tolDe = i => 0.5 * 10 ** -Math.min(dec(ref[i]), dec(serie.v[i])) + 1e-7;
   if (ref) for (let i = 0; i < Math.min(ref.length, serie.v.length); i++) {
-    if (i >= enc && Math.abs((serie.v[i] / serie.v[i - 1]) / (ref[i] / ref[i - 1]) - 1) <= 0.0005) continue;
-    if (Math.abs(serie.v[i] - ref[i]) / ref[i] > 0.0005) { const [y, m] = serie.start.split('-').map(Number), d0 = new Date(y, m - 1 + i, 1); cambios.push([`${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, '0')}`, ref[i], serie.v[i]]); }
+    if (i >= enc && Math.abs(ref[i - 1] * serie.v[i] / serie.v[i - 1] - ref[i]) <= 2 * tolDe(i)) continue;
+    if (Math.abs(serie.v[i] - ref[i]) > tolDe(i)) { const [y, m] = serie.start.split('-').map(Number), d0 = new Date(y, m - 1 + i, 1); cambios.push([`${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, '0')}`, ref[i], serie.v[i]]); }
   }
   let v = serie.v, revPendiente = prev.revPendiente || null, encDesde = null;
   if (cambios.length) {
@@ -176,7 +180,10 @@ async function fetchIpc() {
     const nueva = !revPendiente || JSON.stringify(revPendiente.cambios) !== JSON.stringify(cambios);
     revPendiente = { cambios, v: serie.v, fecha: new Date().toISOString() };
     if (nueva && Notification.isSupported()) new Notification({ title: 'La fuente oficial cambió valores del IPC', body: `Cambiaron ${cambios.length} ${cambios.length === 1 ? 'mes ya publicado' : 'meses ya publicados'}. La app sigue usando los valores anteriores hasta que lo revises en la pestaña IPC.`, icon: ICON }).show();
-  } else revPendiente = null;
+  } else {
+    revPendiente = null;
+    if (ref) { const n = Math.min(ref.length, serie.v.length, enc); v = [...ref.slice(0, n), ...serie.v.slice(n)]; }
+  }
   const d = new Date();
   const out = { start: serie.start, v, informes, revPendiente, encDesde, actualizado: `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`, fuente };
   writeJSONAtomic(IPC_FILE(), out);
@@ -401,12 +408,12 @@ function guardarMail(m) { config = { ...config, mail: m }; writeJSONAtomic(CONFI
 function estadoMail() { const m = mailCfg(); return { habilitado: !!m.habilitado, usuario: m.usuario, para: m.para, tieneClave: !!m.clave, ultimoEnviado: m.ultimoEnviado, ultimoResultado: m.ultimoResultado, cifrado: safeStorage.isEncryptionAvailable() }; }
 function claveMail() { const m = mailCfg(); if (!m.clave) return ''; try { return safeStorage.decryptString(Buffer.from(m.clave, 'base64')); } catch { return ''; } }
 
-// Arma la copia: datos.json + ipc.json + facturas de los meses indicados (por el mes en el nombre o por fecha de carga)
-// + documentos de contratos que todavía no se enviaron. Las carpetas del .zip son iguales a las de la carpeta de datos
+// Arma la copia: datos.json + ipc.json + facturas y documentos de contratos que todavía no se enviaron
+// (se anota lo enviado, así una factura vieja cargada tarde también sale). La prueba lleva solo las facturas del mes. Las carpetas del .zip son iguales a las de la carpeta de datos
 // (facturas\<código>\ y contratos\<código>\), así restaurar es copiarlas encima; LEEME.txt dice de quién es cada código.
 // Si no entra en un mail (Gmail admite 25 MB), se reparte en varias partes de hasta ~20 MB cada una.
 const LIMITE_PARTE = 20 * 1024 * 1024;
-function armarZips(meses) {
+function armarZips(meses, esPrueba) {
   const { fflate } = require('./vendor/mail.js');
   const datos = readJSON(FILE()) || {};
   const nombres = Object.fromEntries((datos.inquilinos || []).map(t => [t.id, limpiarNombre(t.nombre || t.id)]));
@@ -420,11 +427,11 @@ function armarZips(meses) {
     for (const f of fs.readdirSync(dir)) {
       const abs = path.join(dir, f), st = fs.statSync(abs);
       if (!st.isFile() || f.startsWith('.')) continue;
-      const porNombre = meses.some(ym => f.startsWith(ym)), porFecha = meses.includes(ymDe(st.mtime));
-      if (!porNombre && !porFecha) continue;
+      const clave = `f:${tid}/${f}|${st.size}|${Math.round(st.mtimeMs / 1000)}`;
+      if (esPrueba ? !meses.some(ym => f.startsWith(ym)) && !meses.includes(ymDe(st.mtime)) : yaEnviados.has(clave)) continue;
       const nombre = `facturas/${tid}/${f}`;
       if (st.size > LIMITE_PARTE) { omitidas.push(`${nombres[tid] || tid}/${f}`); continue; }
-      facturas.push({ nombre, abs, size: st.size });
+      facturas.push({ nombre, abs, size: st.size, clave });
     }
   }
   for (const tid of fs.readdirSync(CONT_DIR())) {
@@ -434,7 +441,7 @@ function armarZips(meses) {
       const abs = path.join(dir, f), st = fs.statSync(abs), clave = `${tid}/${f}|${st.size}`;
       if (!st.isFile() || f.startsWith('.') || yaEnviados.has(clave)) continue;
       if (st.size > LIMITE_PARTE) { omitidas.push(`${nombres[tid] || tid}/${f}`); continue; }
-      docs.push({ nombre: `contratos/${tid}/${f}`, abs, size: st.size, clave });
+      docs.push({ nombre: `contratos/${tid}/${f}`, abs, size: st.size, clave, doc: true });
     }
   }
   base0['LEEME.txt'] = new Uint8Array(Buffer.from('\ufeff' + ['Copia de Alquileres IPC', '',
@@ -451,22 +458,22 @@ function armarZips(meses) {
   const partes = grupos.map((g, i) => {
     const files = i === 0 ? { ...base0 } : {};
     for (const fct of g) files[fct.nombre] = new Uint8Array(fs.readFileSync(fct.abs));
-    return { zip: Buffer.from(fflate.zipSync(files, { level: 6 })), nFact: g.filter(x => !x.clave).length, nDocs: g.filter(x => x.clave).length };
+    return { zip: Buffer.from(fflate.zipSync(files, { level: 6 })), nFact: g.filter(x => !x.doc).length, nDocs: g.filter(x => x.doc).length };
   });
-  return { partes, nFact: facturas.length, nDocs: docs.length, claves: docs.map(x => x.clave), omitidas };
+  return { partes, nFact: facturas.length, nDocs: docs.length, claves: archivos.map(x => x.clave), omitidas };
 }
 async function enviarCopia(meses, esPrueba) {
   const m = mailCfg(), clave = claveMail();
   if (!m.usuario || !clave) throw new Error('Falta configurar la cuenta de Gmail y la contraseña de aplicación');
   const { nodemailer } = require('./vendor/mail.js');
-  const { partes, nFact, nDocs, claves, omitidas } = armarZips(meses);
-  const cuenta = p => [p.nFact ? `${p.nFact} ${p.nFact === 1 ? 'factura' : 'facturas'} del período` : '', p.nDocs ? `${p.nDocs} ${p.nDocs === 1 ? 'documento de contrato' : 'documentos de contratos'}` : ''].filter(Boolean).join(' y ');
+  const { partes, nFact, nDocs, claves, omitidas } = armarZips(meses, esPrueba);
+  const cuenta = p => [p.nFact ? `${p.nFact} ${p.nFact === 1 ? 'factura' : 'facturas'}` : '', p.nDocs ? `${p.nDocs} ${p.nDocs === 1 ? 'documento de contrato' : 'documentos de contratos'}` : ''].filter(Boolean).join(' y ');
   const etiqueta = meses.map(nombreMes).join(', '), n = partes.length;
   const tr = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: m.usuario, pass: clave } });
   for (let i = 0; i < n; i++) {
     const p = partes[i], sufijo = n > 1 ? ` (parte ${i + 1} de ${n})` : '';
     const texto = (i === 0
-      ? `Copia de seguridad de Alquileres IPC (${etiqueta})${sufijo}.\n\nAdjunto: los datos de la app (inquilinos, cobros, condiciones de los contratos e IPC)${cuenta(p) ? `, más ${cuenta(p)}` : ''}. Los documentos de contratos se mandan una sola vez: los que ya salieron en copias anteriores no se repiten.${n > 1 ? `\nEl resto de los archivos llega en ${n - 1 === 1 ? 'otro mail' : `otros ${n - 1} mails`} con el mismo asunto.` : ''}\n\nPara restaurar: en la app, Ajustes › Datos › Restaurar copia, y elegí el archivo datos.json que está dentro del .zip. Después, en Ajustes › Datos › Abrir carpeta de datos, copiá las carpetas "facturas" y "contratos" de cada .zip. El archivo LEEME.txt dice de qué inquilino es cada carpeta.\n`
+      ? `Copia de seguridad de Alquileres IPC (${etiqueta})${sufijo}.\n\nAdjunto: los datos de la app (inquilinos, cobros, condiciones de los contratos e IPC)${cuenta(p) ? `, más ${cuenta(p)}` : ''}. ${esPrueba ? 'Es una prueba: lleva solo las facturas de este mes. La copia mensual incluye todas las que todavía no se hayan enviado.' : 'Las facturas y los documentos de contratos se mandan una sola vez: guardá todos estos mails, porque lo que ya salió no se repite.'}${n > 1 ? `\nEl resto de los archivos llega en ${n - 1 === 1 ? 'otro mail' : `otros ${n - 1} mails`} con el mismo asunto.` : ''}\n\nPara restaurar: en la app, Ajustes › Datos › Restaurar copia, y elegí el archivo datos.json que está dentro del .zip. Después, en Ajustes › Datos › Abrir carpeta de datos, copiá las carpetas "facturas" y "contratos" de cada .zip. El archivo LEEME.txt dice de qué inquilino es cada carpeta.\n`
       : `Copia de seguridad de Alquileres IPC (${etiqueta})${sufijo}.\n\nAdjunto: ${cuenta(p)}. Los datos de la app van en la parte 1.\n`)
       + (i === n - 1 && omitidas.length ? `\nNo se adjuntaron por superar los 20 MB (están en la carpeta de datos de la app): ${omitidas.join(', ')}.\n` : '');
     await tr.sendMail({
@@ -515,7 +522,7 @@ ipcMain.handle('mail:guardar', (_e, d) => {
   if (d && d.borrarClave) clave = '';
   // Al activar por primera vez, se toma como enviado el mes anterior: la primera copia sale el último día de este mes.
   const ultimoEnviado = m.ultimoEnviado || ymDe(new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1));
-  // Si cambia el destino, los documentos de contratos se vuelven a mandar completos.
+  // Si cambia el destino, las facturas y los documentos se vuelven a mandar completos.
   const docsEnviados = (para || usuario) === (m.para || m.usuario) ? m.docsEnviados || [] : [];
   guardarMail({ ...m, usuario, para, clave, docsEnviados, habilitado: !!(d && d.habilitado), ultimoEnviado });
   return { ok: true, estado: estadoMail() };
