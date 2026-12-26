@@ -21,7 +21,7 @@ Solo el código del programa. **No contiene datos**: los inquilinos, cobros, fac
 
 ## Instalar o actualizar en la computadora
 
-El programa base (`Alquileres IPC.exe` y sus archivos de Electron 45.3.1) va en una carpeta, por ejemplo `Escritorio\Alquileres`. El código de este repositorio va en `Escritorio\Alquileres\resources\app\`:
+El programa base (`Alquileres IPC.exe` y sus archivos de Electron 45.8.2) va en una carpeta, por ejemplo `Escritorio\Alquileres`. El código de este repositorio va en `Escritorio\Alquileres\resources\app\`:
 
 1. Cerrá la app por completo: clic derecho en el ícono junto al reloj › Salir.
 2. Copiá `main.js`, `preload.js`, `package.json`, `renderer/`, `assets/` y `vendor/` a `resources\app\` (reemplazando lo que haya).

@@ -511,10 +511,12 @@ pre,.scroll{overflow-x:auto}
 <div class="modal" id="mCobro" hidden><form class="box" id="cobForm" novalidate>
   <h2 id="cobTitle">Cobro</h2>
   <p class="sm mut" id="cobEsp"></p>
+  <p class="note p sm" id="cobAviso" style="margin-top:10px" hidden></p>
   <div class="g2">
     <div><label for="cobMonto">Monto cobrado ($)</label><input id="cobMonto" inputmode="numeric"></div>
     <div><label for="cobFecha">Fecha de cobro</label><input id="cobFecha" type="date"></div>
   </div>
+  <button type="button" class="link" id="cobTotal" style="margin-inline-start:-6px" hidden></button>
   <label for="cobForma">Forma de pago</label>
   <select id="cobForma"><option>Transferencia</option><option>Efectivo</option><option>Depósito</option><option>Mercado Pago</option><option>Cheque</option><option>Carga inicial</option><option>Otra</option></select>
   <label for="cobNota">Nota <small>(opcional)</small></label><input id="cobNota" autocomplete="off">

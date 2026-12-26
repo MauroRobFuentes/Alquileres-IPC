@@ -1,7 +1,7 @@
 {
   "name": "alquileres-ipc",
   "productName": "Alquileres IPC",
-  "version": "1.5.5",
+  "version": "1.6.0",
   "description": "Gestión de alquileres con actualización por IPC (INDEC)",
   "main": "main.js",
   "author": "Mauro Fuentes",
@@ -14,12 +14,12 @@
   },
   "devDependencies": {
     "@electron/packager": "20.3.1",
-    "electron": "45.3.1",
+    "electron": "45.8.2",
     "electron-builder": "26.18.0",
     "electron-updater": "6.8.12",
     "esbuild": "0.28.2",
-    "fflate": "0.8.2",
-    "nodemailer": "10.5.0"
+    "fflate": "0.8.4",
+    "nodemailer": "10.6.11"
   },
   "build": {
     "appId": "ar.alquileres.ipc",
@@ -72,5 +72,10 @@
         "repo": "Alquileres-IPC"
       }
     ]
+  },
+  "overrides": {
+    "electron-updater": {
+      "semver": "7.8.6"
+    }
   }
 }

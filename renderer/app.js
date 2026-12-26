@@ -80,7 +80,7 @@ const store=window.api?{
 };
 function norm(s){return {version:1,inquilinos:Array.isArray(s&&s.inquilinos)?s.inquilinos.filter(t=>t&&mi(t.inicio)!=null&&+t.monto>0):[],ipcManual:(s&&typeof s.ipcManual==='object'&&s.ipcManual)||{},facturas:normFact(s&&s.facturas),cobros:normCob(s&&s.cobros),docs:normDocs(s&&s.docs),avisados:(s&&s.avisados&&typeof s.avisados==='object')?s.avisados:{},prefs:{avisos:normAv(s&&s.prefs&&s.prefs.avisos),textoFactura:(s&&s.prefs&&typeof s.prefs.textoFactura==='string'&&s.prefs.textoFactura.trim())?s.prefs.textoFactura.slice(0,600):TXT_FAC_DEF,tema:['oscuro','claro','sistema'].includes(s&&s.prefs&&s.prefs.tema)?s.prefs.tema:'oscuro'}}}
 function normDocs(d){const o={};if(d&&typeof d==='object')for(const [tid,l] of Object.entries(d))if(Array.isArray(l))o[tid]=l.filter(x=>x&&typeof x.archivo==='string').map(x=>({id:String(x.id||Math.random().toString(36).slice(2,9)),archivo:x.archivo,nombre:String(x.nombre||x.archivo),bytes:+x.bytes||0,subido:String(x.subido||''),contrato:/^\d{4}-\d{2}$/.test(x.contrato)?x.contrato:''}));return o}
-function normCob(f){const o={};if(f&&typeof f==='object')for(const [tid,m] of Object.entries(f))if(m&&typeof m==='object')for(const [ym,x] of Object.entries(m))if((mi(ym)!=null||ym==='resc')&&x&&isFinite(+x.monto)){(o[tid]=o[tid]||{})[ym]={monto:Math.max(0,Math.round(+x.monto)),fecha:/^\d{4}-\d{2}-\d{2}$/.test(x.fecha)?x.fecha:'',forma:String(x.forma||'').slice(0,40),nota:String(x.nota||'').slice(0,200)}}return o}
+function normCob(f){const o={};if(f&&typeof f==='object')for(const [tid,m] of Object.entries(f))if(m&&typeof m==='object')for(const [ym,x] of Object.entries(m))if((mi(ym)!=null||ym==='resc')&&x&&isFinite(+x.monto)){(o[tid]=o[tid]||{})[ym]={monto:Math.max(0,Math.round(+x.monto)),fecha:/^\d{4}-\d{2}-\d{2}$/.test(x.fecha)?x.fecha:'',forma:String(x.forma||'').slice(0,40),nota:String(x.nota||'').slice(0,200),...(x.sinIpc?{sinIpc:true}:{})}}return o}
 function normAv(a){a={...AV_DEF,...(a&&typeof a==='object'?a:{})};for(const k of ['aumentos','ipc','cobros','facturas'])a[k]=!!a[k];a.diasAntes=[3,7,15].includes(+a.diasAntes)?+a.diasAntes:7;a.diaVenc=Math.min(28,Math.max(1,parseInt(a.diaVenc,10)||10));return a}
 function normFact(f){const o={};if(f&&typeof f==='object')for(const [tid,m] of Object.entries(f))if(m&&typeof m==='object')for(const [ym,x] of Object.entries(m))if((mi(ym)!=null||ym==='resc')&&x&&typeof x.archivo==='string'){(o[tid]=o[tid]||{})[ym]={archivo:x.archivo,nombre:String(x.nombre||x.archivo),bytes:+x.bytes||0,subido:String(x.subido||'')}}return o}
 function save(){
@@ -116,8 +116,8 @@ function render(){
     const id=esc(t.id),d=deuda(t,c),co=state.cobros[t.id]||{},fa=state.facturas[t.id]||{},fin=c.end!=null&&c.end<=NOW;
     const partes=[];let btn='';
     if(d.total>0){const nums=d.meses.filter(m=>m!=='resc'),uno=d.meses.length===1;
-      const txt=uno?(nums.length?`Debe ${mn(nums[0])}`:'Debe el mes extra por rescisión'):`Debe ${d.meses.length} meses, desde ${mns(Math.min(...nums))}`;
-      partes.push(`<span class="no">${txt}</span> <small>${ars(d.total)}</small>`);btn=uno?`<button type="button" class="sub" data-act="hcob" data-id="${id}" data-ym="${nums.length?ms(nums[0]):'resc'}">Registrar cobro</button>`:`<button type="button" class="sub" data-act="ver" data-id="${id}">Ver meses</button>`}
+      const txt=uno?(nums.length?(difIpc(t,c,nums[0])?`Falta la diferencia de ${mn(nums[0])} por el aumento`:`Debe ${mn(nums[0])}`):'Debe el mes extra por rescisión'):`Debe ${d.meses.length} meses, desde ${mns(Math.min(...nums))}`;
+      partes.push(`<span class="no">${txt}</span> <small>${ars(d.total)}</small>`);btn=uno?`<button type="button" class="sub" data-act="hcob" data-id="${id}" data-ym="${nums.length?ms(nums[0]):'resc'}">${nums.length&&co[ms(nums[0])]?'Completar cobro':'Registrar cobro'}</button>`:`<button type="button" class="sub" data-act="ver" data-id="${id}">Ver meses</button>`}
     if(!fin&&c.activo&&mesesFacturables(c).includes(NOW)&&!co[ms(NOW)]&&new Date().getDate()<state.prefs.avisos.diaVenc)porVencer++;
     const sinFac=mesesFacturables(c).filter(m=>!fa[ms(m)]);
     if(sinFac.length){const uno=sinFac.length===1;
@@ -210,6 +210,16 @@ function deuda(t,c){
   if(c.resc!=null&&NOW>=c.resc&&!(c.resc===NOW&&hoyD<venc)){const f=Math.max(0,extraResc(c)-(co.resc?co.resc.monto:0));if(f>0){total+=f;meses.push('resc');det.push([c.resc,f])}}
   return {total,meses,det};
 }
+// Diferencia por un aumento que salió después de cobrar: el mes se cobró con el alquiler anterior (o sin el IPC publicado)
+// y ahora corresponde más. Devuelve cuánto falta, o 0 si no es ese caso.
+function difIpc(t,c,m){
+  const x=(state.cobros[t.id]||{})[ms(m)];if(!x||!(x.monto>0))return 0;
+  const mm=montoMes(c,m);if(mm.pend||mm.est||x.monto>=mm.monto)return 0;
+  const st=contratoDe(c,m).steps,i=st.findLastIndex(s=>s.desde<=m);
+  return x.sinIpc||(i>0&&x.monto===st[i-1].monto)?mm.monto-x.monto:0;
+}
+// Aumento de un mes que todavía espera el IPC: monto estimado, o null.
+function pendDe(c,m){const cc=contratoDe(c,m);return cc.pend&&m>=cc.pend.mes&&m<cc.pend.mes+cc.p?cc.pend:null}
 const fdate=f=>f?`${f.slice(8,10)}/${f.slice(5,7)}/${f.slice(0,4)}`:'';
 const CHK='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 function facLine(t,c){
@@ -229,8 +239,8 @@ function renderDetalle(I){
   const c=calcT(t,I,NOW),meses=mesesFacturables(c),f=state.facturas[t.id]||{},co=state.cobros[t.id]||{},dd=deuda(t,c),viejos=meses.filter(m=>m<NOW&&!co[ms(m)]).length,cobrados=meses.filter(m=>co[ms(m)]).length,hechas=meses.filter(m=>f[ms(m)]).length,id=esc(t.id);
   // Fila de un mes en columnas: Mes · Monto · Cobro · Factura · una sola acción (lo siguiente pendiente) · ⋯ (resto)
   const filaMes=(k,mesHtml,montoHtml,esp,actual,txt,cls='')=>{
-    const cb=co[k],x=f[k],miss=x&&faltanArchivos[x.archivo],completo=cb&&cb.monto>=esp;
-    const cobro=cb?(completo?`<span class="cok" title="${esc(cb.forma||'')}">${CHK}${fdate(cb.fecha)||'Cobrado'}</span>`:`<span class="cpar" title="Cobro parcial: ${ars(cb.monto)}">Falta ${ars(esp-cb.monto)}</span>`)
+    const cb=co[k],x=f[k],miss=x&&faltanArchivos[x.archivo],completo=cb&&cb.monto>=esp,dif=k!=='resc'&&difIpc(t,c,mi(k))>0;
+    const cobro=cb?(completo?`<span class="cok" title="${esc(cb.forma||'')}">${CHK}${fdate(cb.fecha)||'Cobrado'}</span>`:`<span class="cpar" title="${dif?'Se cobró antes de que saliera el IPC del aumento. ':''}Cobrado: ${ars(cb.monto)}">${dif?'Diferencia':'Falta'} ${ars(esp-cb.monto)}</span>`)
       :actual&&new Date().getDate()<state.prefs.avisos.diaVenc?`<span class="mut">Vence el ${state.prefs.avisos.diaVenc}</span>`:'<span class="falta">Sin cobrar</span>';
     const fac=x?(miss?'<span class="cpar">Falta el archivo</span>':`<button class="link fok" type="button" data-fac="abrir" data-ym="${k}" title="Abrir ${esc(x.nombre)}">${CHK}Factura</button>`):'<span class="sfac">Sin factura</span>';
     const acc=!completo?`<button class="sub" type="button" data-cob="${k}">${cb?'Completar cobro':'Registrar cobro'}</button>`:!x||miss?`<button class="sub" type="button" data-fac="subir" data-ym="${k}">${miss?'Volver a subir':'Subir factura'}</button>`:'';
@@ -430,21 +440,26 @@ for(const id of ['cobMonto','fMonto','rnMonto']){const el=document.getElementByI
   let k=0,i=0;while(i<nuevo.length&&k<antes){if(/[\d,]/.test(nuevo[i]))k++;i++}try{el.setSelectionRange(i,i)}catch(e){}})}
 function abrirCobro(tid,ym){
   const t=state.inquilinos.find(q=>q.id===tid);if(!t)return;
-  const c=calcT(t,index(official,state.ipcManual),NOW),esp=ym==='resc'?extraResc(c):montoMes(c,mi(ym)).monto,x=(state.cobros[tid]||{})[ym];
-  cobEdit={tid,ym,esp};
-  $('#cobTitle').textContent=ym==='resc'?'Cobro del mes extra por rescisión':`Cobro de ${mn(mi(ym))}`;$('#cobEsp').textContent=`${t.nombre} · corresponde ${ars(esp)}`;
+  const c=calcT(t,index(official,state.ipcManual),NOW),esp=ym==='resc'?extraResc(c):montoMes(c,mi(ym)).monto,x=(state.cobros[tid]||{})[ym],pe=ym==='resc'?null:pendDe(c,mi(ym));
+  cobEdit={tid,ym,esp,sinIpc:!!pe};
+  // Aumento sin IPC publicado: avisar antes de cobrar cuánto podría faltar.
+  const av=$('#cobAviso');av.hidden=!pe;
+  if(pe){const e=pe.proy?pe.proy.montoEst:null;av.textContent=`Desde ${mn(pe.mes)} corresponde un aumento, pero todavía falta el IPC de ${mn(pe.falta)}. ${e?`Se estima en ≈ ${ars(e)}: faltarían ≈ ${ars(Math.max(0,e-esp))}. `:''}Si cobrás ahora el alquiler anterior, la app te avisa la diferencia cuando salga el dato.`}
+  const falta=x?esp-x.monto:0,bt=$('#cobTotal');bt.hidden=!(falta>0);bt.dataset.monto=String(esp);bt.textContent=`Ya pagó lo que faltaba: poner ${ars(esp)}`;
+  $('#cobTitle').textContent=ym==='resc'?'Cobro del mes extra por rescisión':`Cobro de ${mn(mi(ym))}`;$('#cobEsp').textContent=`${t.nombre} · corresponde ${ars(esp)}${falta>0?` · cobrado ${ars(x.monto)} · ${ym!=='resc'&&difIpc(t,c,mi(ym))?'diferencia por el aumento':'falta'} ${ars(falta)}`:''}`;
   $('#cobMonto').value=miles(x?x.monto:esp);$('#cobFecha').value=x?x.fecha:hoy();$('#cobForma').value=x&&x.forma?x.forma:(ultimaForma(tid)||'Transferencia');$('#cobNota').value=x?x.nota:'';
   if(![...$('#cobForma').options].some(o=>o.value===$('#cobForma').value))$('#cobForma').value='Otra';
   $('#cobQuitar').hidden=!x;$('#cobErr').textContent='';$('#mCobro').hidden=false;$('#cobMonto').focus();$('#cobMonto').select();
 }
 function ultimaForma(tid){const co=state.cobros[tid]||{};const k=Object.keys(co).filter(k=>co[k].forma&&co[k].forma!=='Carga inicial').sort().pop();return k?co[k].forma:''}
+$('#cobTotal').addEventListener('click',()=>{$('#cobMonto').value=miles($('#cobTotal').dataset.monto);$('#cobMonto').focus()});
 $('#cobCancel').addEventListener('click',()=>{$('#mCobro').hidden=true});
 $('#cobForm').addEventListener('submit',e=>{
   e.preventDefault();if(!cobEdit)return;
   const monto=Number($('#cobMonto').value.replace(/[^\d,]/g,'').replace(',','.'));
   if(!(monto>=0)||$('#cobMonto').value.trim()===''){$('#cobErr').textContent='Ingresá el monto cobrado.';return}
-  const {tid,ym}=cobEdit;
-  state.cobros={...state.cobros,[tid]:{...(state.cobros[tid]||{}),[ym]:{monto:Math.round(monto),fecha:$('#cobFecha').value||'',forma:$('#cobForma').value,nota:$('#cobNota').value.trim()}}};
+  const {tid,ym,sinIpc}=cobEdit,ant=(state.cobros[tid]||{})[ym];
+  state.cobros={...state.cobros,[tid]:{...(state.cobros[tid]||{}),[ym]:{monto:Math.round(monto),fecha:$('#cobFecha').value||'',forma:$('#cobForma').value,nota:$('#cobNota').value.trim(),...(sinIpc||(ant&&ant.sinIpc)?{sinIpc:true}:{})}}};
   $('#mCobro').hidden=true;save();render();toast(ym==='resc'?'Cobro del mes extra registrado':`Cobro de ${mn(mi(ym))} registrado`);
 });
 $('#cobQuitar').addEventListener('click',()=>{
@@ -545,7 +560,7 @@ function estadoCorto(t,c){
   if(c.end!=null&&c.end<=NOW&&c.renov)return {k:'acc',txt:'renueva '+mns(c.renov.m0)};
   if(c.end!=null&&c.end<=NOW)return {k:'neu',txt:c.resc!=null?'rescindido':'finalizado'};
   const d=deuda(t,c);
-  if(d.total>0){const n=d.meses.filter(m=>m!=='resc');return {k:'bad',txt:d.meses.length===1?(n.length?'debe '+MES[n[0]%12].slice(0,3):'debe mes extra'):`debe ${d.meses.length} meses`}}
+  if(d.total>0){const n=d.meses.filter(m=>m!=='resc');return {k:'bad',txt:d.meses.length===1?(n.length?(difIpc(t,c,n[0])?'diferencia ':'debe ')+MES[n[0]%12].slice(0,3):'debe mes extra'):`debe ${d.meses.length} meses`}}
   if(c.pend)return {k:'acc',txt:'esperando IPC'};
   const ms_=mesesFacturables(c),f=state.facturas[t.id]||{},fal=ms_.filter(m=>!f[ms(m)]).length;
   if(fal)return {k:'warn',txt:fal===1?'falta 1 factura':`faltan ${fal} facturas`};
@@ -776,8 +791,11 @@ $('#btnRestore').addEventListener('click',async()=>{
   if(!api)return toast('Disponible en la app de escritorio');
   const o=await api.importar();if(!o)return;
   const n=norm(o);if(!n.inquilinos.length)return toast('El archivo no tiene inquilinos válidos');
-  const prev=state;state=n;save();render();
-  toast(`Copia restaurada: ${n.inquilinos.length} inquilinos`,()=>{state=prev;save();render()});
+  const cant=k=>`${k} ${k===1?'inquilino':'inquilinos'}`,cob=s=>{const q=Object.values(s.cobros).reduce((q,m)=>q+Object.keys(m).length,0);return `${q} ${q===1?'cobro':'cobros'}`};
+  ask('¿Reemplazar tus datos por esta copia?',`La copia tiene ${cant(n.inquilinos.length)} y ${cob(n)}. Ahora tenés ${cant(state.inquilinos.length)} y ${cob(state)}: se reemplazan por los de la copia. Los archivos de facturas y contratos no se tocan. Podés deshacerlo enseguida.`,'Reemplazar',()=>{
+    const prev=state;state=n;save();render();
+    toast(`Copia restaurada: ${cant(n.inquilinos.length)}`,()=>{state=prev;save();render()});
+  });
 });
 $('#btnCsv').addEventListener('click',async()=>{
   if(!api)return toast('Disponible en la app de escritorio');
@@ -970,6 +988,9 @@ function chequearAvisos(){
         nuevos.push({tid:t.id,titulo:`Aumento de ${nom}: 1 de ${MES[c.next.mes%12]}`,cuerpo:ex?`Pasa de ${ars(c.vig.monto)} a ${ars(ex.monto)} (+${pc(ex.r)}).`:`Estimado: ≈ ${ars(pr.montoEst)} (+${pc(pr.est)}). El monto final sale cuando el INDEC publique el IPC de ${MES[c.next.b%12]}.`,corto:`${nom}: aumento el 1 de ${MES[c.next.mes%12]}`})}}
     if(A.cobros&&hoyD>=A.diaVenc&&mesesFacturables(c).includes(NOW)&&!(state.cobros[t.id]||{})[ms(NOW)]){const key=`cob:${t.id}:${ms(NOW)}`;
       if(!state.avisados[key]){marcar[key]=1;nuevos.push({tid:t.id,titulo:`Cobro sin registrar: ${nom}`,cuerpo:`Todavía no registraste el cobro de ${mn(NOW)} (${ars(montoMes(c,NOW).monto)}).`,corto:`${nom}: cobro de ${MES[NOW%12]} sin registrar`})}}
+    // Salió el IPC de un aumento y el mes ya se había cobrado con el alquiler anterior: avisar la diferencia una sola vez.
+    if(A.cobros)for(const m of mesesFacturables(c))if(m>=NOW-2){const d=difIpc(t,c,m),key=`dif:${t.id}:${ms(m)}`;
+      if(d>0&&!state.avisados[key]){marcar[key]=1;nuevos.push({tid:t.id,titulo:`Diferencia a cobrar: ${nom}`,cuerpo:`Con el IPC publicado, ${mn(m)} pasó a ${ars(montoMes(c,m).monto)}. Ya cobraste ${ars(state.cobros[t.id][ms(m)].monto)}: faltan ${ars(d)}.`,corto:`${nom}: faltan ${ars(d)} de ${MES[m%12]} por el aumento`})}}
     if(A.facturas)for(const m of mesesFacturables(c))if(m<NOW&&m>=NOW-2&&!(state.facturas[t.id]||{})[ms(m)]){const key=`fac:${t.id}:${ms(m)}`;
       if(!state.avisados[key]){marcar[key]=1;nuevos.push({tid:t.id,titulo:`Falta la factura de ${mn(m)}`,cuerpo:`${nom} no tiene cargada la factura de ${mn(m)}.`,corto:`${nom}: falta factura de ${MES[m%12]}`})}}
   }
